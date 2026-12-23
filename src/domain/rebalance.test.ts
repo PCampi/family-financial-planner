@@ -154,11 +154,13 @@ describe('Cash-Flow-First Rebalancing primitives', () => {
   });
 
   describe('shouldRebalanceAtMonth', () => {
-    it('fires on the exact months matching buy-and-hold, annual, and monthly schedules', () => {
-      for (let month = 0; month < 12; month += 1) {
-        expect(shouldRebalanceAtMonth('buy-and-hold', month)).toBe(false);
-        expect(shouldRebalanceAtMonth('monthly', month)).toBe(true);
-        expect(shouldRebalanceAtMonth('annual', month)).toBe(month === 11);
+    it('fires on the exact anniversary/monthly indices matching buy-and-hold, annual, and monthly schedules', () => {
+      for (let monthIndex = 0; monthIndex < 25; monthIndex += 1) {
+        expect(shouldRebalanceAtMonth('buy-and-hold', monthIndex)).toBe(false);
+        expect(shouldRebalanceAtMonth('monthly', monthIndex)).toBe(monthIndex > 0);
+        expect(shouldRebalanceAtMonth('annual', monthIndex)).toBe(
+          monthIndex > 0 && monthIndex % 12 === 0,
+        );
       }
     });
   });

@@ -13,13 +13,16 @@ export interface RebalanceResult extends HoldingsPair {
 
 export function shouldRebalanceAtMonth(
   schedule: RebalanceSchedule,
-  monthInYear: number,
+  monthIndex: number,
 ): boolean {
+  if (monthIndex === 0) {
+    return false;
+  }
   if (schedule === 'monthly') {
     return true;
   }
   if (schedule === 'annual') {
-    return monthInYear === 11;
+    return monthIndex % 12 === 0;
   }
   return false;
 }

@@ -9,7 +9,11 @@ import {
 } from './analytics';
 import { createPrng, type SeededPrng } from './prng';
 import {
-  buyHolding,
+  rebalanceHoldings,
+  routeCashFlowFirstDeposit,
+  shouldRebalanceAtMonth,
+} from './rebalance';
+import {
   calculatePortfolioNetLiquidatableWealth,
   createHolding,
   type UcitsEtfHolding,
@@ -58,31 +62,16 @@ function computeMonthlyGbmParams(
   };
 }
 
-function applyAllocationDeposit(
-  stocksHolding: UcitsEtfHolding,
-  bondsHolding: UcitsEtfHolding,
-  depositEur: number,
-  targetStocksWeight: number,
-  stocksPrice: number,
-  bondsPrice: number,
-): readonly [UcitsEtfHolding, UcitsEtfHolding] {
-  const stocksDeposit = depositEur * targetStocksWeight;
-  const bondsDeposit = depositEur - stocksDeposit;
-  return [
-    buyHolding(stocksHolding, stocksDeposit, stocksPrice),
-    buyHolding(bondsHolding, bondsDeposit, bondsPrice),
-  ];
-}
-
 function createPathConstants(input: SimulationInput): PathModelConstants {
-  const [initialStocksHolding, initialBondsHolding] = applyAllocationDeposit(
-    createHolding(input.stocksTaxRate),
-    createHolding(input.bondsTaxRate),
-    input.initialLumpSumEur,
-    input.targetStocksWeight,
-    1,
-    1,
-  );
+  const { stocksHolding: initialStocksHolding, bondsHolding: initialBondsHolding } =
+    routeCashFlowFirstDeposit(
+      createHolding(input.stocksTaxRate),
+      createHolding(input.bondsTaxRate),
+      input.initialLumpSumEur,
+      input.targetStocksWeight,
+      1,
+      1,
+    );
   return {
     initialStocksHolding,
     initialBondsHolding,
@@ -128,7 +117,7 @@ function simulateSinglePath(
         : input.monthlyContributionEur;
       realMonthlyOutflows[monthIndex] = realMonthlyOutflows[monthIndex]! + depositEur / cpi;
 
-      [stocksHolding, bondsHolding] = applyAllocationDeposit(
+      const afterDeposit = routeCashFlowFirstDeposit(
         stocksHolding,
         bondsHolding,
         depositEur,
@@ -136,8 +125,22 @@ function simulateSinglePath(
         stocksPrice,
         bondsPrice,
       );
+      stocksHolding = afterDeposit.stocksHolding;
+      bondsHolding = afterDeposit.bondsHolding;
 
       const startGross = stocksHolding.units * stocksPrice + bondsHolding.units * bondsPrice;
+      if (shouldRebalanceAtMonth(input.rebalanceSchedule, monthIndex)) {
+        const rebalanced = rebalanceHoldings(
+          stocksHolding,
+          bondsHolding,
+          input.targetStocksWeight,
+          stocksPrice,
+          bondsPrice,
+        );
+        stocksHolding = rebalanced.stocksHolding;
+        bondsHolding = rebalanced.bondsHolding;
+      }
+
       const [z1, z2] = prng.nextStandardNormalPair();
       const bondsShock = input.assetCorrelation * z1 + constants.corrComplement * z2;
       stocksPrice *= Math.exp(constants.stocksGbm.drift + constants.stocksGbm.diffusion * z1);

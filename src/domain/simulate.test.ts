@@ -227,9 +227,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       indexContributionsToInflation: false,
       timeHorizonYears: 2,
       numPaths: 10,
-      stocksExpectedReturn: 0.12,
+      stocksExpectedReturn: 0.1,
       stocksVolatility: 0,
-      bondsExpectedReturn: 0.06,
+      bondsExpectedReturn: 0.1,
       bondsVolatility: 0,
       inflationRate: 0.02,
     };
@@ -247,16 +247,15 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       nominalP50: 0,
     });
 
-    // Independent analytical derivation for 24 beginning-of-month deposits of 1,000 EUR:
-    // Each deposit m = 0..23 compounds for (24 - m) months at monthly factor (1 + r)^(1/12)
+    // Independent analytical derivation for 24 beginning-of-month deposits of 1,000 EUR
+    // Equal asset returns => zero drift => exact 60/40 deposits every month, taxed at 26% Stocks / 12.5% Bonds
     const months = 24;
-    const stocksMonthlyFactor = 1.12 ** (1 / 12);
-    const bondsMonthlyFactor = 1.06 ** (1 / 12);
+    const monthlyFactor = 1.1 ** (1 / 12);
     let stocksGross = 0;
     let bondsGross = 0;
     for (let m = 0; m < months; m += 1) {
-      stocksGross += 600 * stocksMonthlyFactor ** (months - m);
-      bondsGross += 400 * bondsMonthlyFactor ** (months - m);
+      stocksGross += 600 * monthlyFactor ** (months - m);
+      bondsGross += 400 * monthlyFactor ** (months - m);
     }
     const stocksCostBasis = months * 600;
     const bondsCostBasis = months * 400;
@@ -464,5 +463,82 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     );
     expect(stocksLump.analytics.portfolioVariance).toBeCloseTo(0.16 * 0.16, 10);
     expect(stocksLump.analytics.terminalWealthVariance).toBeGreaterThan(0);
+  });
+
+  it('applies Cash-Flow-First Rebalancing, reflects realised rebalancing tax in TWR, and preserves degree-1 scaling', () => {
+    // 1) Pure DCA with mild drift: cash-flow-first routing keeps portfolio at target so Buy-and-Hold === Annual === Monthly
+    const pureDcaBase: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.6,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 1_000,
+      timeHorizonYears: 3,
+      numPaths: 5,
+      stocksExpectedReturn: 0.12,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0.04,
+      bondsVolatility: 0,
+      inflationRate: 0.02,
+    };
+    const dcaBuyHold = runSimulation({ ...pureDcaBase, rebalanceSchedule: 'buy-and-hold' });
+    const dcaAnnual = runSimulation({ ...pureDcaBase, rebalanceSchedule: 'annual' });
+    const dcaMonthly = runSimulation({ ...pureDcaBase, rebalanceSchedule: 'monthly' });
+    expect(dcaAnnual.terminalRealMedian).toBeCloseTo(dcaBuyHold.terminalRealMedian, 6);
+    expect(dcaMonthly.terminalRealMedian).toBeCloseTo(dcaBuyHold.terminalRealMedian, 6);
+
+    // 2) Lump Sum with diverging returns: Annual/Monthly realise rebalancing tax, reducing TWR vs zero-tax Annual
+    const lumpDiverging: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.6,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 0,
+      timeHorizonYears: 10,
+      numPaths: 5,
+      stocksExpectedReturn: 0.12,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0.02,
+      bondsVolatility: 0,
+      inflationRate: 0.02,
+    };
+    const lumpBuyHold = runSimulation({ ...lumpDiverging, rebalanceSchedule: 'buy-and-hold' });
+    const lumpAnnualTaxed = runSimulation({ ...lumpDiverging, rebalanceSchedule: 'annual' });
+    const lumpAnnualUntaxed = runSimulation({
+      ...lumpDiverging,
+      rebalanceSchedule: 'annual',
+      stocksTaxRate: 0,
+      bondsTaxRate: 0,
+    });
+    const lumpMonthlyTaxed = runSimulation({ ...lumpDiverging, rebalanceSchedule: 'monthly' });
+
+    expect(lumpAnnualTaxed.terminalRealMedian).toBeLessThan(lumpBuyHold.terminalRealMedian);
+    expect(lumpAnnualTaxed.analytics.realTwrCagrMedian).toBeLessThan(
+      lumpAnnualUntaxed.analytics.realTwrCagrMedian,
+    );
+    expect(lumpMonthlyTaxed.terminalRealMedian).not.toBeCloseTo(
+      lumpAnnualTaxed.terminalRealMedian,
+      2,
+    );
+
+    // 3) Linear degree-1 scaling holds even with scheduled taxable rebalancing
+    const rebalancedBase = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 50_000,
+      monthlyContributionEur: 500,
+      rebalanceSchedule: 'annual',
+      numPaths: 50,
+      timeHorizonYears: 5,
+    });
+    const rebalancedDoubled = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 1_000,
+      rebalanceSchedule: 'annual',
+      numPaths: 50,
+      timeHorizonYears: 5,
+    });
+    expect(rebalancedDoubled.terminalRealMedian).toBeCloseTo(
+      rebalancedBase.terminalRealMedian * 2,
+      4,
+    );
   });
 });

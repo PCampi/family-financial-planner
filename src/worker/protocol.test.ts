@@ -67,6 +67,24 @@ describe('Web Worker simulation protocol', () => {
     expect(
       parseWorkerRequest({
         requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, rebalanceSchedule: 'annual' },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, rebalanceSchedule: 'monthly' },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, rebalanceSchedule: 'quarterly' },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
         input: { ...DEFAULT_SIMULATION_INPUT, indexContributionsToInflation: 'true' },
       }),
     ).toBeNull();

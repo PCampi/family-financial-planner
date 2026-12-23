@@ -1,5 +1,6 @@
 import { runSimulation } from '../domain/simulate';
 import type {
+  RebalanceSchedule,
   SimulationAnalytics,
   SimulationInput,
   SimulationResult,
@@ -33,8 +34,18 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+const VALID_REBALANCE_SCHEDULES: ReadonlySet<string> = new Set<RebalanceSchedule>([
+  'buy-and-hold',
+  'annual',
+  'monthly',
+]);
+
 function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
+}
+
+function isRebalanceSchedule(value: unknown): value is RebalanceSchedule {
+  return typeof value === 'string' && VALID_REBALANCE_SCHEDULES.has(value);
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
@@ -74,6 +85,7 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
   ['initialLumpSumEur', isNonNegativeNumber],
   ['monthlyContributionEur', isNonNegativeNumber],
   ['indexContributionsToInflation', isBoolean],
+  ['rebalanceSchedule', isRebalanceSchedule],
   ['timeHorizonYears', isPositiveInteger],
   ['numPaths', isPositiveInteger],
   ['seed', isFiniteNumber],
