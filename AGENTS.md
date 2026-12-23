@@ -1,0 +1,36 @@
+# Family Finance Planner — Agent Guide
+
+Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio under simplified Italian UCITS ETF tax rules (`TypeScript`, `Vite`, `React`, `Tailwind CSS`, `Recharts`, `Vitest`).
+
+## Read Before Acting
+
+- [GLOSSARY.md](GLOSSARY.md) — **Vocabulary**: read before naming types, fields, metrics, or UI labels, and update inline when domain terms change.
+- [docs/adr/0001-italian-ucits-etf-tax-model.md](docs/adr/0001-italian-ucits-etf-tax-model.md) — **Tax & Rebalancing**: read before touching capital gains tax, `PMC` cost basis, rebalancing sales, or horizon liquidation.
+- [docs/adr/0002-client-side-web-worker-simulation.md](docs/adr/0002-client-side-web-worker-simulation.md) — **Architecture**: read before changing simulation execution, worker messaging, persistence, or adding runtime dependencies.
+
+## Module Boundaries
+
+- `src/domain/` — Pure, framework-free TypeScript with zero runtime dependencies (seeded PRNG, return and inflation models, Italian ETF tax and rebalancing ledger, drawdown/recovery/IRR analytics). Verified with Vitest unit tests.
+- `src/worker/` — Browser Web Worker running `src/domain/` simulations off the main thread.
+- `src/ui/` — Declarative React + Tailwind CSS + Recharts views, URL query-parameter scenario state (with `localStorage` fallback), and debounced worker dispatch. Prefer minimal, declarative Recharts JSX over imperative chart plumbing.
+
+## Engineering Standards
+
+- **Functional style**: Prefer pure functions, plain immutable data types, and function composition over classes and mutable object-oriented state.
+- **Test-gated delivery**: Every production code change requires automated tests (unit, integration, or end-to-end) verifying observable behaviour and domain invariants against independently derived expectations — avoid tautological tests that mirror implementation logic.
+- **Type-check gate**: TypeScript type checking must pass with zero errors before shipping any change.
+
+## Domain & Math Invariants
+
+- **Deterministic randomness**: Draw all stochastic samples from an injected seeded PRNG so identical inputs and seeds reproduce bit-identical results.
+- **Variance-matched fat tails**: Rescale Student-t shocks to exact unit variance and generate stock/bond draws via bivariate common-gamma mixing so tail presets (`Mild`/`Moderate`/`Severe`, $\nu = 10, 5, 3$) thicken joint crash tails while preserving input `Volatility`.
+- **Stochastic inflation**: Model `Stochastic Fat-Tailed Inflation` as a mean-reverting AR(1) process around the target `Inflation Rate` driven by variance-matched Student-t shocks (`Inflation Volatility` parameter).
+- **Cash-flow-first rebalancing**: Route incoming `Dollar-Cost Averaging` deposits to the underweight `Asset Class` first; execute taxable rebalancing sales only for remaining drift on the active schedule (`Annual`, `Monthly`, or `Buy-and-Hold`).
+- **Italian UCITS ETF taxation**: Compute realised capital gains using weighted-average `PMC` at `26%` (`Stocks`) and `12.5%` default / `26%` toggle (`Bonds`). Realised losses incur `€0` tax and carry zero loss offset against gains. Omit *Imposta di Bollo* and explicit fees/TER.
+- **Real & nominal outputs**: Report `Net Liquidatable Wealth` in both real and nominal EUR, keeping `Real IRR` (money-weighted) distinct from real and nominal `Time-Weighted CAGR (TWR)`.
+- **Drawdown & recovery integrity**: Compute `Max Drawdown` and `Time to Recovery` per path on the real Time-Weighted Return Index (unaffected by DCA deposits). Treat `Unrecovered Paths` as censored (`Infinity`) in the median `Time to Recovery`, report the conditional mean over recovered paths, and always display `% Unrecovered Paths`.
+
+## Documentation Discipline
+
+- Keep `GLOSSARY.md` free of implementation details and synced with domain terms as they evolve.
+- Add an ADR in `docs/adr/` only when a decision is hard to reverse, surprising without context, and the result of a real trade-off.
