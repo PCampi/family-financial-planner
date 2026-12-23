@@ -1,16 +1,5 @@
 import { expect, test } from '@playwright/test';
-
-function parseEurText(text: string | null): number {
-  if (!text) {
-    throw new Error('Expected non-empty EUR text');
-  }
-  const digits = text.replace(/[^0-9-]/g, '');
-  const value = Number(digits);
-  if (!Number.isFinite(value)) {
-    throw new Error(`Could not parse EUR value from "${text}"`);
-  }
-  return value;
-}
+import { parseEurText } from './helpers';
 
 test.describe('Tracer bullet end-to-end flow', () => {
   test('executes real Web Worker simulation, renders Recharts fan chart, and satisfies inflation invariant', async ({
