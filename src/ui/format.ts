@@ -1,3 +1,6 @@
+import { getPeriodStartYear } from '../domain/schedule';
+import type { AllocationPeriod } from '../domain/types';
+
 const EUR_LOCALE = 'it-IT';
 
 const eurFormatter = new Intl.NumberFormat(EUR_LOCALE, {
@@ -79,4 +82,28 @@ export function formatTerminalWealthVariance(varianceEurSq: number): string {
 
 export function formatInteger(value: number): string {
   return integerFormatter.format(value);
+}
+
+export function formatAllocationScheduleSummary(schedule: readonly AllocationPeriod[]): string {
+  return schedule
+    .map((period, index) => {
+      const startYear = getPeriodStartYear(schedule, index);
+      const stocksPct = Math.round(period.targetStocksWeight * 100);
+      return `${stocksPct}/${100 - stocksPct} (Y${startYear}–${period.endYear})`;
+    })
+    .join(' → ');
+}
+
+export function formatHeaderSchedulePrefix(schedule: readonly AllocationPeriod[]): string {
+  return schedule.length > 1 ? `${formatAllocationScheduleSummary(schedule)} · ` : '';
+}
+
+export function formatAllocationTooltip(
+  value: number | string | readonly (number | string)[] | undefined,
+  name: string | number | undefined,
+): [string, string] | null {
+  if (typeof value !== 'number') {
+    return null;
+  }
+  return [formatSharePct(value), String(name ?? '')];
 }

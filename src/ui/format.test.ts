@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAllocationScheduleSummary,
+  formatAllocationTooltip,
   formatAxisEur,
   formatEur,
+  formatHeaderSchedulePrefix,
   formatInteger,
   formatPercent,
   formatPortfolioVariance,
@@ -72,5 +75,20 @@ describe('Italian EUR currency and analytics formatting', () => {
     expect(normalizeSpaces(formatTerminalWealthVariance(4_200_000_000))).toBe('4,2 Mld €²');
     expect(formatInteger(5_000)).toBe('5.000');
     expect(formatInteger(25_000)).toBe('25.000');
+
+    const single = [{ endYear: 20, targetStocksWeight: 0.6 }];
+    const multi = [
+      { endYear: 15, targetStocksWeight: 0.8 },
+      { endYear: 20, targetStocksWeight: 0.3 },
+    ];
+    expect(formatAllocationScheduleSummary(single)).toBe('60/40 (Y1–20)');
+    expect(formatAllocationScheduleSummary(multi)).toBe('80/20 (Y1–15) → 30/70 (Y16–20)');
+    expect(formatHeaderSchedulePrefix(single)).toBe('');
+    expect(formatHeaderSchedulePrefix(multi)).toBe('80/20 (Y1–15) → 30/70 (Y16–20) · ');
+
+    expect(formatAllocationTooltip(62.5, 'Stocks')).toEqual(['62,5%', 'Stocks']);
+    expect(formatAllocationTooltip(40, 0)).toEqual(['40%', '0']);
+    expect(formatAllocationTooltip(40, undefined)).toEqual(['40%', '']);
+    expect(formatAllocationTooltip('bad', 'Stocks')).toBeNull();
   });
 });

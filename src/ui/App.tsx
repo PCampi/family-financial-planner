@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { getMinHorizonYears, resizeScheduleHorizon } from '../domain/schedule';
 import type {
   BondsTaxProfile,
   InflationModel,
@@ -18,9 +19,12 @@ import type {
   SimulationResult,
   YearlyPercentilePoint,
 } from '../domain/types';
+import { AllocationChart } from './AllocationChart';
+import { AllocationScheduleEditor } from './AllocationScheduleEditor';
 import {
   formatAxisEur,
   formatEur,
+  formatHeaderSchedulePrefix,
   formatInteger,
   formatPercent,
   formatPortfolioVariance,
@@ -28,6 +32,7 @@ import {
   formatSharePct,
   formatTerminalWealthVariance,
 } from './format';
+import { NumberField } from './NumberField';
 import {
   DEFAULT_TRACER_SCENARIO,
   SCENARIO_BOUNDS,
@@ -36,24 +41,6 @@ import {
   type TracerScenario,
 } from './scenarioUrl';
 import { useSimulation, type SimulationStatus } from './useSimulation';
-
-function parseBoundedInput(
-  raw: string,
-  min: number,
-  max: number,
-  decimals = 0,
-): number | null {
-  if (raw.trim() === '') {
-    return null;
-  }
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-  const factor = 10 ** decimals;
-  const rounded = Math.round(parsed * factor) / factor;
-  return Math.min(max, Math.max(min, rounded));
-}
 
 const REBALANCE_LABELS: Readonly<Record<RebalanceSchedule, string>> = {
   'buy-and-hold': 'Buy-and-Hold',
@@ -124,23 +111,18 @@ interface ControlGroupProps {
 }
 
 function PortfolioControls({ scenario, onUpdate }: ControlGroupProps) {
+  const minHorizonYears = getMinHorizonYears(scenario.allocationSchedule);
+  const horizonHint =
+    scenario.allocationSchedule.length > 1
+      ? `Min: ${minHorizonYears} yrs (final period starts Y${minHorizonYears})`
+      : undefined;
+
   return (
     <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
       <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
         Portfolio &amp; Contributions
       </legend>
-      <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <NumberField
-          id="stocks-pct"
-          label="Target Allocation (Stocks %)"
-          value={scenario.stocksPct}
-          min={SCENARIO_BOUNDS.stocksPct.min}
-          max={SCENARIO_BOUNDS.stocksPct.max}
-          step={5}
-          hint={`Bonds: ${100 - scenario.stocksPct}%`}
-          onChange={(stocksPct) => onUpdate({ stocksPct })}
-        />
-
+      <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <NumberField
           id="lump-sum"
           label="Initial Lump Sum (EUR)"
@@ -165,10 +147,15 @@ function PortfolioControls({ scenario, onUpdate }: ControlGroupProps) {
           id="horizon-years"
           label="Time Horizon (Years)"
           value={scenario.horizonYears}
-          min={SCENARIO_BOUNDS.horizonYears.min}
+          min={minHorizonYears}
           max={SCENARIO_BOUNDS.horizonYears.max}
           step={1}
-          onChange={(horizonYears) => onUpdate({ horizonYears })}
+          hint={horizonHint}
+          onChange={(horizonYears) => {
+            const nextSchedule = resizeScheduleHorizon(scenario.allocationSchedule, horizonYears);
+            const nextHorizon = nextSchedule[nextSchedule.length - 1]!.endYear;
+            onUpdate({ horizonYears: nextHorizon, allocationSchedule: nextSchedule });
+          }}
         />
 
         <SelectField
@@ -179,7 +166,7 @@ function PortfolioControls({ scenario, onUpdate }: ControlGroupProps) {
           onChange={(rebalanceSchedule) => onUpdate({ rebalanceSchedule })}
         />
 
-        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-5">
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
           <input
             id="index-inflation"
             type="checkbox"
@@ -194,6 +181,21 @@ function PortfolioControls({ scenario, onUpdate }: ControlGroupProps) {
           </label>
         </div>
       </div>
+
+      <AllocationScheduleEditor
+        schedule={scenario.allocationSchedule}
+        rebalanceSchedule={scenario.rebalanceSchedule}
+        rebalanceOnPeriodChange={scenario.rebalanceOnPeriodChange}
+        onScheduleChange={(allocationSchedule) =>
+          onUpdate({
+            allocationSchedule,
+            horizonYears: allocationSchedule[allocationSchedule.length - 1]!.endYear,
+          })
+        }
+        onRebalanceOnPeriodChange={(rebalanceOnPeriodChange) =>
+          onUpdate({ rebalanceOnPeriodChange })
+        }
+      />
     </fieldset>
   );
 }
@@ -403,56 +405,7 @@ function SelectField<T extends string>({
   );
 }
 
-interface NumberFieldProps {
-  readonly id: string;
-  readonly label: string;
-  readonly value: number;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-  readonly decimals?: number;
-  readonly disabled?: boolean;
-  readonly hint?: string;
-  readonly onChange: (nextValue: number) => void;
-}
 
-function NumberField({
-  id,
-  label,
-  value,
-  min,
-  max,
-  step,
-  decimals = 0,
-  disabled = false,
-  hint,
-  onChange,
-}: NumberFieldProps) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => {
-          const next = parseBoundedInput(event.target.value, min, max, decimals);
-          if (next !== null) {
-            onChange(next);
-          }
-        }}
-        className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-400"
-      />
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </div>
-  );
-}
 
 const STATUS_BADGE_STYLES: Readonly<Record<SimulationStatus, string>> = {
   running: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -587,7 +540,10 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
   );
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+    <div
+      data-testid="wealth-chart"
+      className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs"
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-slate-700">
           Real Wealth — Median (50th), 90% (5th–95th) &amp; 95% (2.5th–97.5th) Percentile Bands
@@ -706,6 +662,8 @@ function SimulationResults({ status, result, error }: SimulationResultsProps) {
       <AnalyticsPanel analytics={result?.analytics ?? null} />
 
       <WealthChart yearlySeries={result?.yearlySeries ?? []} />
+
+      <AllocationChart yearlyAllocation={result?.yearlyAllocation ?? []} />
     </section>
   );
 }
@@ -739,6 +697,7 @@ export function App() {
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
+            {formatHeaderSchedulePrefix(scenario.allocationSchedule)}
             {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · {describeInflationModel(scenario)} · {BONDS_TAX_SUMMARY[scenario.bondsTaxProfile]} · {formatInteger(scenario.numPaths)} paths
           </p>
         </header>
