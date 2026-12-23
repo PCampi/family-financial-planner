@@ -37,13 +37,13 @@ Plan: [tasks/plan.md](plan.md)
 **Description:** Create the pure, immutable `UCITS ETF` holding model and tax functions in `src/domain/tax.ts` implementing [ADR 0001](../docs/adr/0001-italian-ucits-etf-tax-model.md): weighted-average `Prezzo Medio di Carico (PMC)` updates on buys, separate 26% (`Stocks`) and 12.5% (`Bonds`) capital gains rates, zero tax and zero cross-asset offset on losses, and non-mutating hypothetical liquidation for `Net Liquidatable Wealth`.
 
 **Acceptance criteria:**
-- [ ] Pure functions `buyHolding` and `calculateHypotheticalLiquidation` enforce ADR 0001 `PMC` and non-offsettable loss invariants without mutating input holdings.
-- [ ] Unit tests verify hand-derived exact EUR tax outputs for profitable `Stocks` (26%), profitable `Bonds` (12.5%), mixed gain/loss portfolios (confirming zero loss offsetting), and multi-buy weighted-average `PMC`.
-- [ ] `src/domain/tax.ts` imports zero external runtime dependencies.
+- [x] Pure functions `buyHolding` and `calculateHypotheticalLiquidation` enforce ADR 0001 `PMC` and non-offsettable loss invariants without mutating input holdings.
+- [x] Unit tests verify hand-derived exact EUR tax outputs for profitable `Stocks` (26%), profitable `Bonds` (12.5%), mixed gain/loss portfolios (confirming zero loss offsetting), and multi-buy weighted-average `PMC`.
+- [x] `src/domain/tax.ts` imports zero external runtime dependencies.
 
 **Verification:**
-- [ ] Typecheck passes: `npm run typecheck`
-- [ ] Tests pass: `npm test`
+- [x] Typecheck passes: `npm run typecheck`
+- [x] Tests pass: `npm test`
 
 **Dependencies:** Task 1
 
