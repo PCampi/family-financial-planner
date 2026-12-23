@@ -14,14 +14,28 @@ describe('URL query-parameter scenario persistence', () => {
     expect(parseScenarioFromSearch('')).toEqual(DEFAULT_TRACER_SCENARIO);
     expect(
       parseScenarioFromSearch(
-        '?stocks=abc&lumpSum=&monthly=NaN&indexInflation=yes&rebalance=quarterly&returnModel=cauchy&inflationModel=ou&inflationVol=bad&stocksRet=x&stocksVol=y&bondsRet=z&bondsVol=w&corr=nan&inflation=bad&bondsTax=unknown&paths=many&horizon=NaN&seed=Infinity',
+        '?periods=bad&rebalanceOnPeriodChange=maybe&lumpSum=&monthly=NaN&indexInflation=yes&rebalance=quarterly&returnModel=cauchy&inflationModel=ou&inflationVol=bad&stocksRet=x&stocksVol=y&bondsRet=z&bondsVol=w&corr=nan&inflation=bad&bondsTax=unknown&paths=many&horizon=NaN&seed=Infinity',
       ),
     ).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=10:80,10:40')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=10:80,5:40')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=0:80')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=61:80')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=10.5:80')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=10:abc')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=:80')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=10:')).toEqual(DEFAULT_TRACER_SCENARIO);
+    expect(parseScenarioFromSearch('?periods=10')).toEqual(DEFAULT_TRACER_SCENARIO);
   });
 
-  it('round-trips all portfolio, market, inflation, tax, and scale parameters losslessly through URL search strings', () => {
-    const hybrid = {
-      stocksPct: 80,
+  it('round-trips single-period and multi-period scenarios losslessly through URL search strings', () => {
+    const multiPeriod = {
+      allocationSchedule: [
+        { endYear: 15, targetStocksWeight: 0.8 },
+        { endYear: 25, targetStocksWeight: 0.5 },
+        { endYear: 30, targetStocksWeight: 0.2 },
+      ],
+      rebalanceOnPeriodChange: false,
       lumpSumEur: 250_000,
       monthlyContributionEur: 1_500,
       indexContributionsToInflation: false,
@@ -41,14 +55,15 @@ describe('URL query-parameter scenario persistence', () => {
       seed: 1337,
     };
 
-    const hybridSearch = serializeScenarioToSearch(hybrid);
-    expect(hybridSearch).toBe(
-      '?stocks=80&lumpSum=250000&monthly=1500&indexInflation=0&rebalance=annual&returnModel=student-t-moderate&inflationModel=stochastic-t&inflationVol=2.5&stocksRet=8.5&stocksVol=18.5&bondsRet=3.5&bondsVol=6.5&corr=-0.25&inflation=2.5&bondsTax=corporate&paths=15000&horizon=30&seed=1337',
+    const multiSearch = serializeScenarioToSearch(multiPeriod);
+    expect(multiSearch).toBe(
+      '?periods=15%3A80%2C25%3A50%2C30%3A20&rebalanceOnPeriodChange=0&lumpSum=250000&monthly=1500&indexInflation=0&rebalance=annual&returnModel=student-t-moderate&inflationModel=stochastic-t&inflationVol=2.5&stocksRet=8.5&stocksVol=18.5&bondsRet=3.5&bondsVol=6.5&corr=-0.25&inflation=2.5&bondsTax=corporate&paths=15000&horizon=30&seed=1337',
     );
-    expect(parseScenarioFromSearch(hybridSearch)).toEqual(hybrid);
+    expect(parseScenarioFromSearch(multiSearch)).toEqual(multiPeriod);
 
-    const pureDca = {
-      stocksPct: 60,
+    const singlePeriod = {
+      allocationSchedule: [{ endYear: 20, targetStocksWeight: 0.6 }],
+      rebalanceOnPeriodChange: true,
       lumpSumEur: 0,
       monthlyContributionEur: 500,
       indexContributionsToInflation: true,
@@ -67,11 +82,25 @@ describe('URL query-parameter scenario persistence', () => {
       horizonYears: 20,
       seed: 42,
     };
-    const pureDcaSearch = serializeScenarioToSearch(pureDca);
-    expect(pureDcaSearch).toBe(
-      '?stocks=60&lumpSum=0&monthly=500&indexInflation=1&rebalance=monthly&returnModel=student-t-severe&inflationModel=constant&inflationVol=1.5&stocksRet=7&stocksVol=16&bondsRet=3&bondsVol=5&corr=0.4&inflation=2&bondsTax=government&paths=25000&horizon=20&seed=42',
+    const singleSearch = serializeScenarioToSearch(singlePeriod);
+    expect(singleSearch).toBe(
+      '?periods=20%3A60&rebalanceOnPeriodChange=1&lumpSum=0&monthly=500&indexInflation=1&rebalance=monthly&returnModel=student-t-severe&inflationModel=constant&inflationVol=1.5&stocksRet=7&stocksVol=16&bondsRet=3&bondsVol=5&corr=0.4&inflation=2&bondsTax=government&paths=25000&horizon=20&seed=42',
     );
-    expect(parseScenarioFromSearch(pureDcaSearch)).toEqual(pureDca);
+    expect(parseScenarioFromSearch(singleSearch)).toEqual(singlePeriod);
+
+    // Omitting horizon syncs horizonYears to the final period endYear
+    const periodsOnly = parseScenarioFromSearch('?periods=10:80,15:30');
+    expect(periodsOnly.horizonYears).toBe(15);
+    expect(periodsOnly.allocationSchedule).toEqual([
+      { endYear: 10, targetStocksWeight: 0.8 },
+      { endYear: 15, targetStocksWeight: 0.3 },
+    ]);
+    expect(periodsOnly.rebalanceOnPeriodChange).toBe(true);
+
+    // Omitting periods uses horizonYears for the default single period
+    const horizonOnly = parseScenarioFromSearch('?horizon=12');
+    expect(horizonOnly.horizonYears).toBe(12);
+    expect(horizonOnly.allocationSchedule).toEqual([{ endYear: 12, targetStocksWeight: 0.6 }]);
 
     expect(parseScenarioFromSearch('?returnModel=student-t-mild').returnModel).toBe(
       'student-t-mild',
@@ -81,10 +110,11 @@ describe('URL query-parameter scenario persistence', () => {
 
   it('clamps out-of-range values to safe inclusive bounds and rounds numeric fields', () => {
     const belowMin = parseScenarioFromSearch(
-      '?stocks=-25&lumpSum=-10&monthly=-50&indexInflation=0&rebalance=buy-and-hold&returnModel=gbm&inflationModel=constant&inflationVol=-3&stocksRet=-99&stocksVol=-5&bondsRet=-50&bondsVol=-2&corr=-2.5&inflation=-20&bondsTax=government&paths=100&horizon=0&seed=-7.8',
+      '?periods=1:-25&rebalanceOnPeriodChange=0&lumpSum=-10&monthly=-50&indexInflation=0&rebalance=buy-and-hold&returnModel=gbm&inflationModel=constant&inflationVol=-3&stocksRet=-99&stocksVol=-5&bondsRet=-50&bondsVol=-2&corr=-2.5&inflation=-20&bondsTax=government&paths=100&horizon=0&seed=-7.8',
     );
     expect(belowMin).toEqual({
-      stocksPct: SCENARIO_BOUNDS.stocksPct.min,
+      allocationSchedule: [{ endYear: 1, targetStocksWeight: 0 }],
+      rebalanceOnPeriodChange: false,
       lumpSumEur: SCENARIO_BOUNDS.lumpSumEur.min,
       monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.min,
       indexContributionsToInflation: false,
@@ -105,10 +135,11 @@ describe('URL query-parameter scenario persistence', () => {
     });
 
     const aboveMax = parseScenarioFromSearch(
-      '?stocks=150&lumpSum=999999999&monthly=99999999&indexInflation=1&inflationVol=99&stocksRet=200&stocksVol=300&bondsRet=100&bondsVol=200&corr=3&inflation=90&paths=100000&horizon=120&seed=42.4',
+      '?periods=60:150&rebalanceOnPeriodChange=1&lumpSum=999999999&monthly=99999999&indexInflation=1&inflationVol=99&stocksRet=200&stocksVol=300&bondsRet=100&bondsVol=200&corr=3&inflation=90&paths=100000&horizon=120&seed=42.4',
     );
     expect(aboveMax).toEqual({
-      stocksPct: SCENARIO_BOUNDS.stocksPct.max,
+      allocationSchedule: [{ endYear: 60, targetStocksWeight: 1 }],
+      rebalanceOnPeriodChange: true,
       lumpSumEur: SCENARIO_BOUNDS.lumpSumEur.max,
       monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.max,
       indexContributionsToInflation: true,
@@ -129,10 +160,11 @@ describe('URL query-parameter scenario persistence', () => {
     });
 
     const fractionalValid = parseScenarioFromSearch(
-      '?stocks=55.6&lumpSum=150000.4&monthly=750.6&inflationVol=2.36&stocksRet=6.74&stocksVol=15.46&bondsRet=2.84&bondsVol=4.66&corr=0.126&inflation=1.84&paths=12345.6&horizon=15.2&seed=10',
+      '?periods=15:55.6&lumpSum=150000.4&monthly=750.6&inflationVol=2.36&stocksRet=6.74&stocksVol=15.46&bondsRet=2.84&bondsVol=4.66&corr=0.126&inflation=1.84&paths=12345.6&horizon=15.2&seed=10',
     );
     expect(fractionalValid).toEqual({
-      stocksPct: 56,
+      allocationSchedule: [{ endYear: 15, targetStocksWeight: 0.56 }],
+      rebalanceOnPeriodChange: true,
       lumpSumEur: 150_000,
       monthlyContributionEur: 751,
       indexContributionsToInflation: false,
@@ -155,7 +187,11 @@ describe('URL query-parameter scenario persistence', () => {
 
   it('maps a tracer scenario onto a complete domain SimulationInput', () => {
     const input = scenarioToSimulationInput({
-      stocksPct: 75,
+      allocationSchedule: [
+        { endYear: 8, targetStocksWeight: 0.75 },
+        { endYear: 12, targetStocksWeight: 0.35 },
+      ],
+      rebalanceOnPeriodChange: false,
       lumpSumEur: 0,
       monthlyContributionEur: 800,
       indexContributionsToInflation: true,
@@ -177,7 +213,11 @@ describe('URL query-parameter scenario persistence', () => {
 
     expect(input).toEqual({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.75,
+      allocationSchedule: [
+        { endYear: 8, targetStocksWeight: 0.75 },
+        { endYear: 12, targetStocksWeight: 0.35 },
+      ],
+      rebalanceOnPeriodChange: false,
       initialLumpSumEur: 0,
       monthlyContributionEur: 800,
       indexContributionsToInflation: true,

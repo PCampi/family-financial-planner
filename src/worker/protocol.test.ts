@@ -8,7 +8,7 @@ import {
 } from './protocol';
 
 describe('Web Worker simulation protocol', () => {
-  it('accepts valid requests including inclusive boundaries and rejects malformed or out-of-range requests', () => {
+  it('accepts valid requests including inclusive boundaries and multi-period schedules, and rejects malformed requests', () => {
     const valid = { requestId: 1, input: DEFAULT_SIMULATION_INPUT };
     expect(parseWorkerRequest(valid)).toEqual(valid);
 
@@ -16,7 +16,11 @@ describe('Web Worker simulation protocol', () => {
       requestId: 1,
       input: {
         ...DEFAULT_SIMULATION_INPUT,
-        targetStocksWeight: 0,
+        allocationSchedule: [
+          { endYear: 10, targetStocksWeight: 0 },
+          { endYear: 20, targetStocksWeight: 1 },
+        ],
+        rebalanceOnPeriodChange: false,
         initialLumpSumEur: 0,
         monthlyContributionEur: 500,
         indexContributionsToInflation: true,
@@ -33,7 +37,7 @@ describe('Web Worker simulation protocol', () => {
         requestId: 1,
         input: {
           ...DEFAULT_SIMULATION_INPUT,
-          targetStocksWeight: 1,
+          allocationSchedule: [{ endYear: 20, targetStocksWeight: 1 }],
           initialLumpSumEur: 0,
           monthlyContributionEur: 0,
           assetCorrelation: 1,
@@ -49,7 +53,56 @@ describe('Web Worker simulation protocol', () => {
     expect(
       parseWorkerRequest({
         requestId: 1,
-        input: { ...DEFAULT_SIMULATION_INPUT, targetStocksWeight: 1.5 },
+        input: { ...DEFAULT_SIMULATION_INPUT, allocationSchedule: 'bad' },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, allocationSchedule: [] },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, allocationSchedule: [null] },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: {
+          ...DEFAULT_SIMULATION_INPUT,
+          allocationSchedule: [{ endYear: 20, targetStocksWeight: 1.5 }],
+        },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: {
+          ...DEFAULT_SIMULATION_INPUT,
+          allocationSchedule: [{ endYear: 15, targetStocksWeight: 0.6 }],
+        },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: {
+          ...DEFAULT_SIMULATION_INPUT,
+          allocationSchedule: [
+            { endYear: 10, targetStocksWeight: 0.8 },
+            { endYear: 10, targetStocksWeight: 0.4 },
+            { endYear: 20, targetStocksWeight: 0.2 },
+          ],
+        },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, rebalanceOnPeriodChange: 'yes' },
       }),
     ).toBeNull();
     expect(
@@ -204,7 +257,15 @@ describe('Web Worker simulation protocol', () => {
   it('executes valid messages into compact ok responses and catches failures into error envelopes', () => {
     const response = handleWorkerMessage({
       requestId: 7,
-      input: { ...DEFAULT_SIMULATION_INPUT, numPaths: 20, timeHorizonYears: 5 },
+      input: {
+        ...DEFAULT_SIMULATION_INPUT,
+        allocationSchedule: [
+          { endYear: 3, targetStocksWeight: 0.8 },
+          { endYear: 5, targetStocksWeight: 0.3 },
+        ],
+        numPaths: 20,
+        timeHorizonYears: 5,
+      },
     });
 
     expect(response.ok).toBe(true);
@@ -212,6 +273,7 @@ describe('Web Worker simulation protocol', () => {
     expect(parseWorkerResponse(response)).toEqual(response);
     if (response.ok) {
       expect(response.result.yearlySeries).toHaveLength(6);
+      expect(response.result.yearlyAllocation).toHaveLength(6);
     }
 
     const malformedResponse = handleWorkerMessage({ requestId: 9, input: 'invalid' });
@@ -261,7 +323,7 @@ describe('Web Worker simulation protocol', () => {
     });
   });
 
-  it('validates worker responses and discards stale requestIds', () => {
+  it('validates worker responses including yearlyAllocation and discards stale requestIds', () => {
     const validAnalytics = {
       realIrrMedian: 0.04,
       realTwrCagrMedian: 0.045,
@@ -273,6 +335,15 @@ describe('Web Worker simulation protocol', () => {
       timeToRecoveryConditionalMeanYears: null,
       unrecoveredPathsPct: 60,
     };
+
+    const validAllocation = [
+      {
+        year: 0,
+        realisedStocksWeight: 0.6,
+        realisedBondsWeight: 0.4,
+        targetStocksWeight: 0.6,
+      },
+    ];
 
     expect(parseWorkerResponse(null)).toBeNull();
     expect(parseWorkerResponse({ requestId: -1, ok: false, error: 'x' })).toBeNull();
@@ -286,6 +357,7 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [null],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: 1,
           terminalNominalMedian: 1,
           analytics: validAnalytics,
@@ -298,6 +370,41 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [],
+          yearlyAllocation: 'bad',
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: validAnalytics,
+        },
+      }),
+    ).toBeNull();
+    for (const badPoint of [
+      null,
+      { year: -1, realisedStocksWeight: 0.6, realisedBondsWeight: 0.4, targetStocksWeight: 0.6 },
+      { year: 0, realisedStocksWeight: 1.5, realisedBondsWeight: 0.4, targetStocksWeight: 0.6 },
+      { year: 0, realisedStocksWeight: 0.6, realisedBondsWeight: -0.1, targetStocksWeight: 0.6 },
+      { year: 0, realisedStocksWeight: 0.6, realisedBondsWeight: 0.4, targetStocksWeight: 2 },
+    ]) {
+      expect(
+        parseWorkerResponse({
+          requestId: 1,
+          ok: true,
+          result: {
+            yearlySeries: [],
+            yearlyAllocation: [badPoint],
+            terminalRealMedian: 1,
+            terminalNominalMedian: 1,
+            analytics: validAnalytics,
+          },
+        }),
+      ).toBeNull();
+    }
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: {
+          yearlySeries: [],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: Number.NaN,
           terminalNominalMedian: 1,
           analytics: validAnalytics,
@@ -310,6 +417,7 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: 1,
           terminalNominalMedian: Number.NaN,
           analytics: validAnalytics,
@@ -323,6 +431,7 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: 1,
           terminalNominalMedian: 1,
           analytics: validAnalytics,
@@ -336,9 +445,14 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: 1,
           terminalNominalMedian: 1,
-          analytics: { ...validAnalytics, timeToRecoveryMedianYears: 2, timeToRecoveryConditionalMeanYears: 1.5 },
+          analytics: {
+            ...validAnalytics,
+            timeToRecoveryMedianYears: 2,
+            timeToRecoveryConditionalMeanYears: 1.5,
+          },
         },
       }),
     ).not.toBeNull();
@@ -349,6 +463,7 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: 1,
           terminalNominalMedian: 1,
           analytics: { ...validAnalytics, timeToRecoveryMedianYears: -1 },
@@ -362,6 +477,7 @@ describe('Web Worker simulation protocol', () => {
         ok: true,
         result: {
           yearlySeries: [],
+          yearlyAllocation: validAllocation,
           terminalRealMedian: 1,
           terminalNominalMedian: 1,
           analytics: { ...validAnalytics, timeToRecoveryConditionalMeanYears: -0.5 },
@@ -373,7 +489,13 @@ describe('Web Worker simulation protocol', () => {
       parseWorkerResponse({
         requestId: 1,
         ok: true,
-        result: { yearlySeries: [], terminalRealMedian: 1, terminalNominalMedian: 1, analytics: null },
+        result: {
+          yearlySeries: [],
+          yearlyAllocation: validAllocation,
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: null,
+        },
       }),
     ).toBeNull();
 

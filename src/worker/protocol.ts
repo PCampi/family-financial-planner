@@ -1,11 +1,14 @@
+import { isValidAllocationSchedule } from '../domain/schedule';
 import { runSimulation } from '../domain/simulate';
 import type {
+  AllocationPeriod,
   InflationModel,
   RebalanceSchedule,
   ReturnModel,
   SimulationAnalytics,
   SimulationInput,
   SimulationResult,
+  YearlyAllocationPoint,
   YearlyPercentilePoint,
 } from '../domain/types';
 
@@ -86,6 +89,18 @@ function isNumberGreaterThan(minExclusive: number): (value: unknown) => boolean 
   return (value) => isFiniteNumber(value) && value > minExclusive;
 }
 
+function isAllocationPeriod(value: unknown): value is AllocationPeriod {
+  return (
+    isRecord(value) &&
+    isPositiveInteger(value.endYear) &&
+    isNumberInRange(0, 1)(value.targetStocksWeight)
+  );
+}
+
+function isAllocationPeriodArray(value: unknown): value is readonly AllocationPeriod[] {
+  return Array.isArray(value) && value.every(isAllocationPeriod);
+}
+
 function validateRecord<T>(value: unknown, rules: ReadonlyArray<ValidationRule<T>>): T | null {
   if (!isRecord(value)) {
     return null;
@@ -99,7 +114,8 @@ function validateRecord<T>(value: unknown, rules: ReadonlyArray<ValidationRule<T
 }
 
 const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
-  ['targetStocksWeight', isNumberInRange(0, 1)],
+  ['allocationSchedule', isAllocationPeriodArray],
+  ['rebalanceOnPeriodChange', isBoolean],
   ['initialLumpSumEur', isNonNegativeNumber],
   ['monthlyContributionEur', isNonNegativeNumber],
   ['indexContributionsToInflation', isBoolean],
@@ -146,11 +162,25 @@ function isYearlyPoint(value: unknown): value is YearlyPercentilePoint {
   return isRecord(value) && YEARLY_POINT_KEYS.every((key) => isFiniteNumber(value[key]));
 }
 
+const isUnitWeight = isNumberInRange(0, 1);
+
+function isYearlyAllocationPoint(value: unknown): value is YearlyAllocationPoint {
+  return (
+    isRecord(value) &&
+    isNonNegativeNumber(value.year) &&
+    isUnitWeight(value.realisedStocksWeight) &&
+    isUnitWeight(value.realisedBondsWeight) &&
+    isUnitWeight(value.targetStocksWeight)
+  );
+}
+
 function parseSimulationResult(value: unknown): SimulationResult | null {
   if (
     !isRecord(value) ||
     !Array.isArray(value.yearlySeries) ||
     !value.yearlySeries.every(isYearlyPoint) ||
+    !Array.isArray(value.yearlyAllocation) ||
+    !value.yearlyAllocation.every(isYearlyAllocationPoint) ||
     !isFiniteNumber(value.terminalRealMedian) ||
     !isFiniteNumber(value.terminalNominalMedian)
   ) {
@@ -164,6 +194,7 @@ function parseSimulationResult(value: unknown): SimulationResult | null {
 
   return {
     yearlySeries: value.yearlySeries,
+    yearlyAllocation: value.yearlyAllocation,
     terminalRealMedian: value.terminalRealMedian,
     terminalNominalMedian: value.terminalNominalMedian,
     analytics,
@@ -176,7 +207,11 @@ export function parseWorkerRequest(data: unknown): WorkerRequest | null {
   }
 
   const input = validateRecord(data.input, SIMULATION_INPUT_RULES);
-  return input ? { requestId: data.requestId, input } : null;
+  if (!input || !isValidAllocationSchedule(input.allocationSchedule, input.timeHorizonYears)) {
+    return null;
+  }
+
+  return { requestId: data.requestId, input };
 }
 
 export function parseWorkerResponse(data: unknown): WorkerResponse | null {

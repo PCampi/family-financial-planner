@@ -1,6 +1,8 @@
+import { isValidAllocationSchedule } from '../domain/schedule';
 import { BONDS_TAX_RATES } from '../domain/tax';
 import {
   DEFAULT_SIMULATION_INPUT,
+  type AllocationPeriod,
   type BondsTaxProfile,
   type InflationModel,
   type RebalanceSchedule,
@@ -9,7 +11,8 @@ import {
 } from '../domain/types';
 
 export interface TracerScenario {
-  readonly stocksPct: number;
+  readonly allocationSchedule: readonly AllocationPeriod[];
+  readonly rebalanceOnPeriodChange: boolean;
   readonly lumpSumEur: number;
   readonly monthlyContributionEur: number;
   readonly indexContributionsToInflation: boolean;
@@ -45,7 +48,8 @@ export const SCENARIO_BOUNDS = {
 } as const;
 
 export const DEFAULT_TRACER_SCENARIO: TracerScenario = {
-  stocksPct: Math.round(DEFAULT_SIMULATION_INPUT.targetStocksWeight * 100),
+  allocationSchedule: DEFAULT_SIMULATION_INPUT.allocationSchedule,
+  rebalanceOnPeriodChange: DEFAULT_SIMULATION_INPUT.rebalanceOnPeriodChange,
   lumpSumEur: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
   monthlyContributionEur: DEFAULT_SIMULATION_INPUT.monthlyContributionEur,
   indexContributionsToInflation: DEFAULT_SIMULATION_INPUT.indexContributionsToInflation,
@@ -64,6 +68,8 @@ export const DEFAULT_TRACER_SCENARIO: TracerScenario = {
   horizonYears: DEFAULT_SIMULATION_INPUT.timeHorizonYears,
   seed: DEFAULT_SIMULATION_INPUT.seed,
 };
+
+const DEFAULT_STOCKS_WEIGHT = DEFAULT_SIMULATION_INPUT.allocationSchedule[0]!.targetStocksWeight;
 
 const REBALANCE_VALUES: ReadonlySet<RebalanceSchedule> = new Set([
   'buy-and-hold',
@@ -117,8 +123,15 @@ function parseBoundedNumberParam(
   return Math.min(bounds.max, Math.max(bounds.min, value));
 }
 
-function parseBooleanParam(params: URLSearchParams, key: string): boolean {
-  return params.get(key) === '1';
+function parseBooleanParam(params: URLSearchParams, key: string, fallback = false): boolean {
+  const raw = params.get(key);
+  if (raw === '1') {
+    return true;
+  }
+  if (raw === '0') {
+    return false;
+  }
+  return fallback;
 }
 
 function parseEnumParam<T extends string>(
@@ -134,13 +147,75 @@ function parseEnumParam<T extends string>(
   return fallback;
 }
 
+function parsePeriodToken(token: string): AllocationPeriod | null {
+  const parts = token.split(':');
+  if (parts.length !== 2 || parts[1]!.trim() === '') {
+    return null;
+  }
+  const endYear = Number(parts[0]);
+  const rawStocksPct = Number(parts[1]);
+  if (endYear > SCENARIO_BOUNDS.horizonYears.max || !Number.isFinite(rawStocksPct)) {
+    return null;
+  }
+  const clampedPct = Math.min(
+    SCENARIO_BOUNDS.stocksPct.max,
+    Math.max(SCENARIO_BOUNDS.stocksPct.min, Math.round(rawStocksPct)),
+  );
+  return { endYear, targetStocksWeight: clampedPct / 100 };
+}
+
+function parseAllocationScheduleParam(
+  params: URLSearchParams,
+  fallbackHorizonYears: number,
+): { readonly allocationSchedule: readonly AllocationPeriod[]; readonly horizonYears: number } {
+  const fallback = {
+    allocationSchedule: [{ endYear: fallbackHorizonYears, targetStocksWeight: DEFAULT_STOCKS_WEIGHT }],
+    horizonYears: fallbackHorizonYears,
+  };
+  const raw = params.get('periods');
+  if (raw === null || raw.trim() === '') {
+    return fallback;
+  }
+
+  const periods: AllocationPeriod[] = [];
+  for (const token of raw.split(',')) {
+    const parsed = parsePeriodToken(token);
+    if (!parsed) {
+      return fallback;
+    }
+    periods.push(parsed);
+  }
+
+  const lastEndYear = periods[periods.length - 1]!.endYear;
+  if (!isValidAllocationSchedule(periods, lastEndYear)) {
+    return fallback;
+  }
+  return { allocationSchedule: periods, horizonYears: lastEndYear };
+}
+
+function serializeAllocationSchedule(schedule: readonly AllocationPeriod[]): string {
+  return schedule
+    .map((period) => `${period.endYear}:${Math.round(period.targetStocksWeight * 100)}`)
+    .join(',');
+}
+
 export function parseScenarioFromSearch(search: string): TracerScenario {
   const params = new URLSearchParams(search);
   const d = DEFAULT_TRACER_SCENARIO;
   const b = SCENARIO_BOUNDS;
+  const fallbackHorizonYears = parseBoundedNumberParam(params, 'horizon', d.horizonYears, b.horizonYears);
+  const { allocationSchedule, horizonYears } = parseAllocationScheduleParam(
+    params,
+    fallbackHorizonYears,
+  );
 
   return {
-    stocksPct: parseBoundedNumberParam(params, 'stocks', d.stocksPct, b.stocksPct),
+    allocationSchedule,
+    rebalanceOnPeriodChange: parseBooleanParam(
+      params,
+      'rebalanceOnPeriodChange',
+      d.rebalanceOnPeriodChange,
+    ),
     lumpSumEur: parseBoundedNumberParam(params, 'lumpSum', d.lumpSumEur, b.lumpSumEur),
     monthlyContributionEur: parseBoundedNumberParam(
       params,
@@ -148,7 +223,7 @@ export function parseScenarioFromSearch(search: string): TracerScenario {
       d.monthlyContributionEur,
       b.monthlyContributionEur,
     ),
-    indexContributionsToInflation: parseBooleanParam(params, 'indexInflation'),
+    indexContributionsToInflation: parseBooleanParam(params, 'indexInflation', false),
     rebalanceSchedule: parseEnumParam(params, 'rebalance', REBALANCE_VALUES, d.rebalanceSchedule),
     returnModel: parseEnumParam(params, 'returnModel', RETURN_MODEL_VALUES, d.returnModel),
     inflationModel: parseEnumParam(
@@ -208,14 +283,15 @@ export function parseScenarioFromSearch(search: string): TracerScenario {
     ),
     bondsTaxProfile: parseEnumParam(params, 'bondsTax', BONDS_TAX_PROFILE_VALUES, d.bondsTaxProfile),
     numPaths: parseBoundedNumberParam(params, 'paths', d.numPaths, b.numPaths),
-    horizonYears: parseBoundedNumberParam(params, 'horizon', d.horizonYears, b.horizonYears),
+    horizonYears,
     seed: parseNumberParam(params, 'seed', d.seed),
   };
 }
 
 export function serializeScenarioToSearch(scenario: TracerScenario): string {
   const params = new URLSearchParams({
-    stocks: String(scenario.stocksPct),
+    periods: serializeAllocationSchedule(scenario.allocationSchedule),
+    rebalanceOnPeriodChange: scenario.rebalanceOnPeriodChange ? '1' : '0',
     lumpSum: String(scenario.lumpSumEur),
     monthly: String(scenario.monthlyContributionEur),
     indexInflation: scenario.indexContributionsToInflation ? '1' : '0',
@@ -240,7 +316,8 @@ export function serializeScenarioToSearch(scenario: TracerScenario): string {
 export function scenarioToSimulationInput(scenario: TracerScenario): SimulationInput {
   return {
     ...DEFAULT_SIMULATION_INPUT,
-    targetStocksWeight: scenario.stocksPct / 100,
+    allocationSchedule: scenario.allocationSchedule,
+    rebalanceOnPeriodChange: scenario.rebalanceOnPeriodChange,
     initialLumpSumEur: scenario.lumpSumEur,
     monthlyContributionEur: scenario.monthlyContributionEur,
     indexContributionsToInflation: scenario.indexContributionsToInflation,
