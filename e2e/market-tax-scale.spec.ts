@@ -6,7 +6,7 @@ test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI poli
     page,
   }) => {
     await page.goto(
-      '/?stocks=0&lumpSum=100000&bondsRet=5&bondsVol=0&inflation=0&horizon=10&bondsTax=government&paths=5000&seed=42',
+      '/?periods=10:0&lumpSum=100000&bondsRet=5&bondsVol=0&inflation=0&horizon=10&bondsTax=government&paths=5000&seed=42',
     );
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
@@ -67,7 +67,7 @@ test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI poli
 
     const highScaleRealText = (await realLocator.textContent()) ?? '';
     expect(parseEurText(highScaleRealText)).toBeGreaterThan(0);
-    await expect(page.locator('svg path.recharts-area-area')).toHaveCount(4);
+    await expect(page.getByTestId('wealth-chart').locator('svg path.recharts-area-area')).toHaveCount(4);
 
     await page.reload();
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();

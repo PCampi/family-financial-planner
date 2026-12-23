@@ -18,12 +18,13 @@ test.describe('Tracer bullet end-to-end flow', () => {
     expect(nominalMedian).toBeGreaterThan(realMedian);
 
     // Recharts renders both the median line curve and the 90% percentile band area curve
-    const medianLine = page.locator('svg path.recharts-line-curve').first();
+    const wealthChart = page.getByTestId('wealth-chart');
+    const medianLine = wealthChart.locator('svg path.recharts-line-curve').first();
     await expect(medianLine).toBeVisible();
     const linePath = await medianLine.getAttribute('d');
     expect(linePath && linePath.length > 20).toBe(true);
 
-    const bandArea = page.locator('svg path.recharts-area-area').nth(1);
+    const bandArea = wealthChart.locator('svg path.recharts-area-area').nth(1);
     await expect(bandArea).toBeVisible();
     const areaPath = await bandArea.getAttribute('d');
     expect(areaPath && areaPath.length > 20).toBe(true);
@@ -64,11 +65,11 @@ test.describe('Tracer bullet end-to-end flow', () => {
     const nominalLocator = page.getByTestId('terminal-nominal-median');
     const initialRealText = (await realLocator.textContent()) ?? '';
 
-    await page.getByLabel('Target Allocation (Stocks %)').fill('80');
+    await page.getByLabel('Period 1 Target Allocation (Stocks %)').fill('80');
     await page.getByLabel('Initial Lump Sum (EUR)').fill('150000');
     await page.getByLabel('Time Horizon (Years)').fill('15');
 
-    await expect(page).toHaveURL(/stocks=80/);
+    await expect(page).toHaveURL(/periods=15%3A80/);
     await expect(page).toHaveURL(/lumpSum=150000/);
     await expect(page).toHaveURL(/horizon=15/);
     await expect(realLocator).not.toHaveText(initialRealText);
@@ -80,7 +81,7 @@ test.describe('Tracer bullet end-to-end flow', () => {
     await page.reload();
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
-    await expect(page.getByLabel('Target Allocation (Stocks %)')).toHaveValue('80');
+    await expect(page.getByLabel('Period 1 Target Allocation (Stocks %)')).toHaveValue('80');
     await expect(page.getByLabel('Initial Lump Sum (EUR)')).toHaveValue('150000');
     await expect(page.getByLabel('Time Horizon (Years)')).toHaveValue('15');
     await expect(realLocator).toHaveText(realBeforeReload ?? '');
@@ -91,13 +92,13 @@ test.describe('Tracer bullet end-to-end flow', () => {
     page,
   }) => {
     for (const url of [
-      '/?stocks=60&lumpSum=1000&horizon=1&seed=42',
-      '/?stocks=60&lumpSum=1000&horizon=20&seed=42',
+      '/?periods=1:60&lumpSum=1000&horizon=1&seed=42',
+      '/?periods=20:60&lumpSum=1000&horizon=20&seed=42',
     ]) {
       await page.goto(url);
       await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
-      const yTickLocator = page.locator('svg .recharts-yAxis-tick-labels text');
+      const yTickLocator = page.getByTestId('wealth-chart').locator('svg .recharts-yAxis-tick-labels text');
       await expect(yTickLocator.first()).toBeVisible();
 
       const yTicks = await yTickLocator.allTextContents();

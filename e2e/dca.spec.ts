@@ -33,7 +33,7 @@ test.describe('Slice 1: Dollar-Cost Averaging (DCA)', () => {
   test('supports pure DCA from 0 EUR lump sum, renders unique Italian Y-axis ticks, and persists across reload', async ({
     page,
   }) => {
-    await page.goto('/?stocks=60&lumpSum=0&monthly=500&indexInflation=1&horizon=10&seed=42');
+    await page.goto('/?periods=10:60&lumpSum=0&monthly=500&indexInflation=1&horizon=10&seed=42');
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
     const realLocator = page.getByTestId('terminal-real-median');
@@ -44,7 +44,7 @@ test.describe('Slice 1: Dollar-Cost Averaging (DCA)', () => {
     expect(parseEurText(realBefore)).toBeGreaterThan(0);
     expect(parseEurText(nominalBefore)).toBeGreaterThan(parseEurText(realBefore));
 
-    const yTickLocator = page.locator('svg .recharts-yAxis-tick-labels text');
+    const yTickLocator = page.getByTestId('wealth-chart').locator('svg .recharts-yAxis-tick-labels text');
     await expect(yTickLocator.first()).toBeVisible();
     const yTicks = await yTickLocator.allTextContents();
     expect(yTicks.length).toBeGreaterThanOrEqual(3);

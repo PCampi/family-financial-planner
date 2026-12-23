@@ -35,7 +35,7 @@ test.describe('Slice 2: Performance and drawdown analytics', () => {
     await expect(page.getByTestId('metric-terminal-variance')).toContainText('€²');
 
     // Nested 95% (base + lower + upper) and 90% (inner) stacked band areas + median line
-    const areaPaths = page.locator('svg path.recharts-area-area');
+    const areaPaths = page.getByTestId('wealth-chart').locator('svg path.recharts-area-area');
     await expect(areaPaths).toHaveCount(4);
     for (let i = 1; i < 4; i += 1) {
       const d = await areaPaths.nth(i).getAttribute('d');
@@ -46,7 +46,7 @@ test.describe('Slice 2: Performance and drawdown analytics', () => {
   test('shows higher Portfolio Variance and larger Max Drawdown for 100% Stocks than 100% Bonds', async ({
     page,
   }) => {
-    await page.goto('/?stocks=100&lumpSum=100000&monthly=0&indexInflation=0&horizon=20&seed=42');
+    await page.goto('/?periods=20:100&lumpSum=100000&monthly=0&indexInflation=0&horizon=20&seed=42');
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
     const stocksVariance = parseItalianNumber(
@@ -56,7 +56,7 @@ test.describe('Slice 2: Performance and drawdown analytics', () => {
       await page.getByTestId('metric-max-drawdown').textContent(),
     );
 
-    await page.goto('/?stocks=0&lumpSum=100000&monthly=0&indexInflation=0&horizon=20&seed=42');
+    await page.goto('/?periods=20:0&lumpSum=100000&monthly=0&indexInflation=0&horizon=20&seed=42');
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
     const bondsVariance = parseItalianNumber(

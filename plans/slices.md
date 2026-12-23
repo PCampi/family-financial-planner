@@ -22,3 +22,6 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 
 ## Slice 6 — Remaining Market/Tax Controls & Scale (`Done`)
 - **Scope:** Expose `Stocks`/`Bonds` expected returns & `Volatility`, `Asset Correlation`, `Inflation Rate`, corporate vs government `Bonds` (`26%` / `12.5%`) scenario tax toggle, simulation path count (`5,000–25,000` paths), and UI polish.
+
+## Slice 7 — Multi-Period `Allocation Schedule` & Allocation-over-Time Chart (`Done`)
+- **Scope:** Contiguous whole-year `Allocation Period`s forming a gapless `Allocation Schedule` anchored to `Time Horizon`, configurable `Period-Boundary Rebalance` (active under `Buy-and-Hold`, auto-covered under `Annual`/`Monthly`), simulated annualised nominal log-return `Portfolio Variance` ([ADR 0003](docs/adr/0003-simulated-log-return-portfolio-variance.md)), yearly realised vs. target allocation tracking, uniform `periods=` URL persistence, period editor UI with add/edit/delete and horizon-shrink floor, standalone Allocation-over-Time chart below `WealthChart`, and Playwright E2E coverage.

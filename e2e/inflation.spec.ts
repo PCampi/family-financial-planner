@@ -39,8 +39,9 @@ test.describe('Slice 5: Stochastic Fat-Tailed Inflation', () => {
     expect(parseEurText(highVolNominalText)).toBeGreaterThan(parseEurText(highVolRealText));
 
     // Recharts renders nested 95%/90% bands and median line cleanly under stochastic inflation
-    await expect(page.locator('svg path.recharts-area-area')).toHaveCount(4);
-    const medianPath = await page.locator('svg path.recharts-line-curve').first().getAttribute('d');
+    const wealthChart = page.getByTestId('wealth-chart');
+    await expect(wealthChart.locator('svg path.recharts-area-area')).toHaveCount(4);
+    const medianPath = await wealthChart.locator('svg path.recharts-line-curve').first().getAttribute('d');
     expect(medianPath && medianPath.length > 20).toBe(true);
 
     // Reload reproduces identical state and outputs
