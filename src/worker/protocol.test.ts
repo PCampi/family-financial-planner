@@ -17,7 +17,9 @@ describe('Web Worker simulation protocol', () => {
       input: {
         ...DEFAULT_SIMULATION_INPUT,
         targetStocksWeight: 0,
-        initialLumpSumEur: 0.5,
+        initialLumpSumEur: 0,
+        monthlyContributionEur: 500,
+        indexContributionsToInflation: true,
         stocksVolatility: 0,
         bondsVolatility: 0,
         assetCorrelation: -1,
@@ -29,7 +31,13 @@ describe('Web Worker simulation protocol', () => {
     expect(
       parseWorkerRequest({
         requestId: 1,
-        input: { ...DEFAULT_SIMULATION_INPUT, targetStocksWeight: 1, assetCorrelation: 1 },
+        input: {
+          ...DEFAULT_SIMULATION_INPUT,
+          targetStocksWeight: 1,
+          initialLumpSumEur: 0,
+          monthlyContributionEur: 0,
+          assetCorrelation: 1,
+        },
       }),
     ).not.toBeNull();
 
@@ -47,7 +55,19 @@ describe('Web Worker simulation protocol', () => {
     expect(
       parseWorkerRequest({
         requestId: 1,
-        input: { ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: 0 },
+        input: { ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: -1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, monthlyContributionEur: -1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, indexContributionsToInflation: 'true' },
       }),
     ).toBeNull();
     expect(

@@ -26,8 +26,8 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function isPositiveNumber(value: unknown): value is number {
-  return isFiniteNumber(value) && value > 0;
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
@@ -46,7 +46,9 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<
   readonly [keyof SimulationInput, (value: unknown) => boolean]
 > = [
   ['targetStocksWeight', isNumberInRange(0, 1)],
-  ['initialLumpSumEur', isPositiveNumber],
+  ['initialLumpSumEur', isNonNegativeNumber],
+  ['monthlyContributionEur', isNonNegativeNumber],
+  ['indexContributionsToInflation', isBoolean],
   ['timeHorizonYears', isPositiveInteger],
   ['numPaths', isPositiveInteger],
   ['seed', isFiniteNumber],
