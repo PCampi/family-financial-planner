@@ -3,6 +3,8 @@ import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
 export interface SimulationInput {
   readonly targetStocksWeight: number;
   readonly initialLumpSumEur: number;
+  readonly monthlyContributionEur: number;
+  readonly indexContributionsToInflation: boolean;
   readonly timeHorizonYears: number;
   readonly numPaths: number;
   readonly seed: number;
@@ -33,6 +35,8 @@ export interface SimulationResult {
 export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
   targetStocksWeight: 0.6,
   initialLumpSumEur: 100_000,
+  monthlyContributionEur: 0,
+  indexContributionsToInflation: false,
   timeHorizonYears: 20,
   numPaths: 500,
   seed: 42,

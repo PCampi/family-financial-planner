@@ -10,7 +10,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
 
     expect(first).toEqual(second);
     expect(first.terminalRealMedian).not.toBe(differentSeed.terminalRealMedian);
-    expect(first.yearlySeries).toHaveLength(DEFAULT_SIMULATION_INPUT.timeHorizonYears + 1);
+    expect(first.yearlySeries.map((point) => point.year)).toEqual(
+      Array.from({ length: DEFAULT_SIMULATION_INPUT.timeHorizonYears + 1 }, (_, i) => i),
+    );
     expect(first.yearlySeries[0]).toEqual({
       year: 0,
       realP5: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
@@ -210,5 +212,121 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(terminal.realP50).toBeCloseTo(expectedP50, 6);
     expect(terminal.realP95).toBeCloseTo(expectedP95, 6);
     expect(result.terminalRealMedian).toBeCloseTo(expectedP50, 6);
+  });
+
+  it('matches hand-derived annuity-due compounding and weighted-average PMC tax for pure DCA under zero volatility', () => {
+    const input: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.6,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 1_000,
+      indexContributionsToInflation: false,
+      timeHorizonYears: 2,
+      numPaths: 10,
+      stocksExpectedReturn: 0.12,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0.06,
+      bondsVolatility: 0,
+      inflationRate: 0.02,
+    };
+
+    const result = runSimulation(input);
+
+    // Year 0 starts at 0 EUR for pure DCA
+    expect(result.yearlySeries[0]).toEqual({
+      year: 0,
+      realP5: 0,
+      realP50: 0,
+      realP95: 0,
+      nominalP50: 0,
+    });
+
+    // Independent analytical derivation for 24 beginning-of-month deposits of 1,000 EUR:
+    // Each deposit m = 0..23 compounds for (24 - m) months at monthly factor (1 + r)^(1/12)
+    const months = 24;
+    const stocksMonthlyFactor = 1.12 ** (1 / 12);
+    const bondsMonthlyFactor = 1.06 ** (1 / 12);
+    let stocksGross = 0;
+    let bondsGross = 0;
+    for (let m = 0; m < months; m += 1) {
+      stocksGross += 600 * stocksMonthlyFactor ** (months - m);
+      bondsGross += 400 * bondsMonthlyFactor ** (months - m);
+    }
+    const stocksCostBasis = months * 600;
+    const bondsCostBasis = months * 400;
+    const expectedNominal =
+      stocksGross -
+      (stocksGross - stocksCostBasis) * 0.26 +
+      bondsGross -
+      (bondsGross - bondsCostBasis) * 0.125;
+    const expectedReal = expectedNominal / 1.02 ** 2;
+
+    expect(result.terminalNominalMedian).toBeCloseTo(expectedNominal, 4);
+    expect(result.terminalRealMedian).toBeCloseTo(expectedReal, 4);
+  });
+
+  it('scales monthly deposits by monthly CPI when indexContributionsToInflation is enabled', () => {
+    const zeroReturnBase: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.5,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 1_000,
+      timeHorizonYears: 3,
+      numPaths: 10,
+      stocksExpectedReturn: 0,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0,
+      bondsVolatility: 0,
+      inflationRate: 0.04,
+    };
+
+    const fixedDca = runSimulation({ ...zeroReturnBase, indexContributionsToInflation: false });
+    const indexedDca = runSimulation({ ...zeroReturnBase, indexContributionsToInflation: true });
+
+    // With r = 0, vol = 0, no capital gains tax is owed; exact nominal sum of indexed deposits is
+    // sum_{m=0..35} 1000 * (1.04)^(m/12)
+    const monthlyCpi = 1.04 ** (1 / 12);
+    let expectedIndexedNominal = 0;
+    for (let m = 0; m < 36; m += 1) {
+      expectedIndexedNominal += 1_000 * monthlyCpi ** m;
+    }
+    const expectedIndexedReal = expectedIndexedNominal / 1.04 ** 3;
+
+    expect(fixedDca.terminalNominalMedian).toBeCloseTo(36_000, 4);
+    expect(indexedDca.terminalNominalMedian).toBeCloseTo(expectedIndexedNominal, 4);
+    expect(indexedDca.terminalRealMedian).toBeCloseTo(expectedIndexedReal, 4);
+    expect(indexedDca.terminalRealMedian).toBeGreaterThan(fixedDca.terminalRealMedian);
+  });
+
+  it('scales linearly when both Lump Sum and Monthly Contribution double and returns 0 EUR for all-zero capital', () => {
+    const base = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 50_000,
+      monthlyContributionEur: 500,
+      indexContributionsToInflation: true,
+      numPaths: 100,
+      timeHorizonYears: 5,
+    });
+    const doubled = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 1_000,
+      indexContributionsToInflation: true,
+      numPaths: 100,
+      timeHorizonYears: 5,
+    });
+
+    expect(doubled.terminalRealMedian).toBeCloseTo(base.terminalRealMedian * 2, 4);
+    expect(doubled.terminalNominalMedian).toBeCloseTo(base.terminalNominalMedian * 2, 4);
+
+    const empty = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 0,
+      numPaths: 10,
+      timeHorizonYears: 3,
+    });
+    expect(empty.terminalRealMedian).toBe(0);
+    expect(empty.terminalNominalMedian).toBe(0);
   });
 });
