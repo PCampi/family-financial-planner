@@ -1,10 +1,15 @@
-import { DEFAULT_SIMULATION_INPUT, type SimulationInput } from '../domain/types';
+import {
+  DEFAULT_SIMULATION_INPUT,
+  type RebalanceSchedule,
+  type SimulationInput,
+} from '../domain/types';
 
 export interface TracerScenario {
   readonly stocksPct: number;
   readonly lumpSumEur: number;
   readonly monthlyContributionEur: number;
   readonly indexContributionsToInflation: boolean;
+  readonly rebalanceSchedule: RebalanceSchedule;
   readonly horizonYears: number;
   readonly seed: number;
 }
@@ -21,6 +26,7 @@ export const DEFAULT_TRACER_SCENARIO: TracerScenario = {
   lumpSumEur: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
   monthlyContributionEur: DEFAULT_SIMULATION_INPUT.monthlyContributionEur,
   indexContributionsToInflation: DEFAULT_SIMULATION_INPUT.indexContributionsToInflation,
+  rebalanceSchedule: DEFAULT_SIMULATION_INPUT.rebalanceSchedule,
   horizonYears: DEFAULT_SIMULATION_INPUT.timeHorizonYears,
   seed: DEFAULT_SIMULATION_INPUT.seed,
 };
@@ -40,6 +46,14 @@ function parseIntegerParam(
 
 function parseBooleanParam(params: URLSearchParams, key: string): boolean {
   return params.get(key) === '1';
+}
+
+function parseRebalanceParam(params: URLSearchParams): RebalanceSchedule {
+  const raw = params.get('rebalance');
+  if (raw === 'annual' || raw === 'monthly' || raw === 'buy-and-hold') {
+    return raw;
+  }
+  return DEFAULT_TRACER_SCENARIO.rebalanceSchedule;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -65,6 +79,7 @@ export function parseScenarioFromSearch(search: string): TracerScenario {
     SCENARIO_BOUNDS.monthlyContributionEur.max,
   );
   const indexContributionsToInflation = parseBooleanParam(params, 'indexInflation');
+  const rebalanceSchedule = parseRebalanceParam(params);
   const horizonYears = clamp(
     parseIntegerParam(params, 'horizon', DEFAULT_TRACER_SCENARIO.horizonYears),
     SCENARIO_BOUNDS.horizonYears.min,
@@ -77,6 +92,7 @@ export function parseScenarioFromSearch(search: string): TracerScenario {
     lumpSumEur,
     monthlyContributionEur,
     indexContributionsToInflation,
+    rebalanceSchedule,
     horizonYears,
     seed,
   };
@@ -88,6 +104,7 @@ export function serializeScenarioToSearch(scenario: TracerScenario): string {
     lumpSum: String(scenario.lumpSumEur),
     monthly: String(scenario.monthlyContributionEur),
     indexInflation: scenario.indexContributionsToInflation ? '1' : '0',
+    rebalance: scenario.rebalanceSchedule,
     horizon: String(scenario.horizonYears),
     seed: String(scenario.seed),
   });
@@ -101,6 +118,7 @@ export function scenarioToSimulationInput(scenario: TracerScenario): SimulationI
     initialLumpSumEur: scenario.lumpSumEur,
     monthlyContributionEur: scenario.monthlyContributionEur,
     indexContributionsToInflation: scenario.indexContributionsToInflation,
+    rebalanceSchedule: scenario.rebalanceSchedule,
     timeHorizonYears: scenario.horizonYears,
     seed: scenario.seed,
   };

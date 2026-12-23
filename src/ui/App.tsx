@@ -9,7 +9,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { SimulationAnalytics, YearlyPercentilePoint } from '../domain/types';
+import type {
+  RebalanceSchedule,
+  SimulationAnalytics,
+  YearlyPercentilePoint,
+} from '../domain/types';
 import {
   formatAxisEur,
   formatEur,
@@ -38,6 +42,12 @@ function parseBoundedInput(raw: string, min: number, max: number): number | null
   return Math.min(max, Math.max(min, Math.round(parsed)));
 }
 
+const REBALANCE_LABELS: Readonly<Record<RebalanceSchedule, string>> = {
+  'buy-and-hold': 'Buy-and-Hold',
+  annual: 'Annual Rebalancing',
+  monthly: 'Monthly Rebalancing',
+};
+
 function describeContributionStrategy(scenario: TracerScenario): string {
   if (scenario.lumpSumEur > 0 && scenario.monthlyContributionEur > 0) {
     return 'Lump Sum + Dollar-Cost Averaging';
@@ -46,6 +56,91 @@ function describeContributionStrategy(scenario: TracerScenario): string {
     return 'Dollar-Cost Averaging';
   }
   return 'Lump Sum';
+}
+
+interface ScenarioControlsProps {
+  readonly scenario: TracerScenario;
+  readonly onUpdate: (patch: Partial<TracerScenario>) => void;
+}
+
+function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
+  return (
+    <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <NumberField
+        id="stocks-pct"
+        label="Target Allocation (Stocks %)"
+        value={scenario.stocksPct}
+        min={SCENARIO_BOUNDS.stocksPct.min}
+        max={SCENARIO_BOUNDS.stocksPct.max}
+        step={5}
+        hint={`Bonds: ${100 - scenario.stocksPct}%`}
+        onChange={(stocksPct) => onUpdate({ stocksPct })}
+      />
+
+      <NumberField
+        id="lump-sum"
+        label="Initial Lump Sum (EUR)"
+        value={scenario.lumpSumEur}
+        min={SCENARIO_BOUNDS.lumpSumEur.min}
+        max={SCENARIO_BOUNDS.lumpSumEur.max}
+        step={10000}
+        onChange={(lumpSumEur) => onUpdate({ lumpSumEur })}
+      />
+
+      <NumberField
+        id="monthly-contribution"
+        label="Monthly Contribution (EUR)"
+        value={scenario.monthlyContributionEur}
+        min={SCENARIO_BOUNDS.monthlyContributionEur.min}
+        max={SCENARIO_BOUNDS.monthlyContributionEur.max}
+        step={100}
+        onChange={(monthlyContributionEur) => onUpdate({ monthlyContributionEur })}
+      />
+
+      <NumberField
+        id="horizon-years"
+        label="Time Horizon (Years)"
+        value={scenario.horizonYears}
+        min={SCENARIO_BOUNDS.horizonYears.min}
+        max={SCENARIO_BOUNDS.horizonYears.max}
+        step={1}
+        onChange={(horizonYears) => onUpdate({ horizonYears })}
+      />
+
+      <div>
+        <label htmlFor="rebalance-schedule" className="block text-sm font-medium text-slate-700">
+          Rebalancing
+        </label>
+        <select
+          id="rebalance-schedule"
+          value={scenario.rebalanceSchedule}
+          onChange={(event) =>
+            onUpdate({ rebalanceSchedule: event.target.value as RebalanceSchedule })
+          }
+          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+        >
+          <option value="buy-and-hold">Buy-and-Hold</option>
+          <option value="annual">Annual</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </div>
+
+      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-5">
+        <input
+          id="index-inflation"
+          type="checkbox"
+          checked={scenario.indexContributionsToInflation}
+          onChange={(event) =>
+            onUpdate({ indexContributionsToInflation: event.target.checked })
+          }
+          className="h-4 w-4 rounded border-slate-300"
+        />
+        <label htmlFor="index-inflation" className="text-sm text-slate-700">
+          Index Contributions to Inflation
+        </label>
+      </div>
+    </section>
+  );
 }
 
 interface NumberFieldProps {
@@ -291,72 +386,14 @@ export function App() {
       <header className="mb-6 border-b border-slate-200 pb-4">
         <h1 className="text-2xl font-semibold">Family Finance Planner</h1>
         <p className="text-sm text-slate-600">
-          {describeContributionStrategy(scenario)} · Buy-and-Hold · Log-Normal (GBM) · Constant Inflation (2%) · 500 paths
+          {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · Log-Normal (GBM) · Constant Inflation (2%) · 500 paths
         </p>
       </header>
 
-      <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <NumberField
-          id="stocks-pct"
-          label="Target Allocation (Stocks %)"
-          value={scenario.stocksPct}
-          min={SCENARIO_BOUNDS.stocksPct.min}
-          max={SCENARIO_BOUNDS.stocksPct.max}
-          step={5}
-          hint={`Bonds: ${100 - scenario.stocksPct}%`}
-          onChange={(stocksPct) => setScenario((prev) => ({ ...prev, stocksPct }))}
-        />
-
-        <NumberField
-          id="lump-sum"
-          label="Initial Lump Sum (EUR)"
-          value={scenario.lumpSumEur}
-          min={SCENARIO_BOUNDS.lumpSumEur.min}
-          max={SCENARIO_BOUNDS.lumpSumEur.max}
-          step={10000}
-          onChange={(lumpSumEur) => setScenario((prev) => ({ ...prev, lumpSumEur }))}
-        />
-
-        <NumberField
-          id="monthly-contribution"
-          label="Monthly Contribution (EUR)"
-          value={scenario.monthlyContributionEur}
-          min={SCENARIO_BOUNDS.monthlyContributionEur.min}
-          max={SCENARIO_BOUNDS.monthlyContributionEur.max}
-          step={100}
-          onChange={(monthlyContributionEur) =>
-            setScenario((prev) => ({ ...prev, monthlyContributionEur }))
-          }
-        />
-
-        <NumberField
-          id="horizon-years"
-          label="Time Horizon (Years)"
-          value={scenario.horizonYears}
-          min={SCENARIO_BOUNDS.horizonYears.min}
-          max={SCENARIO_BOUNDS.horizonYears.max}
-          step={1}
-          onChange={(horizonYears) => setScenario((prev) => ({ ...prev, horizonYears }))}
-        />
-
-        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
-          <input
-            id="index-inflation"
-            type="checkbox"
-            checked={scenario.indexContributionsToInflation}
-            onChange={(event) =>
-              setScenario((prev) => ({
-                ...prev,
-                indexContributionsToInflation: event.target.checked,
-              }))
-            }
-            className="h-4 w-4 rounded border-slate-300"
-          />
-          <label htmlFor="index-inflation" className="text-sm text-slate-700">
-            Index Contributions to Inflation
-          </label>
-        </div>
-      </section>
+      <ScenarioControls
+        scenario={scenario}
+        onUpdate={(patch) => setScenario((prev) => ({ ...prev, ...patch }))}
+      />
 
       <section data-sim-state={status} aria-live="polite">
         {error && (

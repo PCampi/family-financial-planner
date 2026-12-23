@@ -13,24 +13,25 @@ describe('URL query-parameter scenario persistence', () => {
     expect(parseScenarioFromSearch('')).toEqual(DEFAULT_TRACER_SCENARIO);
     expect(
       parseScenarioFromSearch(
-        '?stocks=abc&lumpSum=&monthly=NaN&indexInflation=yes&horizon=NaN&seed=Infinity',
+        '?stocks=abc&lumpSum=&monthly=NaN&indexInflation=yes&rebalance=quarterly&horizon=NaN&seed=Infinity',
       ),
     ).toEqual(DEFAULT_TRACER_SCENARIO);
   });
 
-  it('round-trips hybrid and pure DCA scenarios losslessly through URL search strings', () => {
+  it('round-trips hybrid, pure DCA, and rebalancing schedules losslessly through URL search strings', () => {
     const hybrid = {
       stocksPct: 80,
       lumpSumEur: 250_000,
       monthlyContributionEur: 1_500,
       indexContributionsToInflation: false,
+      rebalanceSchedule: 'annual' as const,
       horizonYears: 30,
       seed: 1337,
     };
 
     const hybridSearch = serializeScenarioToSearch(hybrid);
     expect(hybridSearch).toBe(
-      '?stocks=80&lumpSum=250000&monthly=1500&indexInflation=0&horizon=30&seed=1337',
+      '?stocks=80&lumpSum=250000&monthly=1500&indexInflation=0&rebalance=annual&horizon=30&seed=1337',
     );
     expect(parseScenarioFromSearch(hybridSearch)).toEqual(hybrid);
 
@@ -39,25 +40,27 @@ describe('URL query-parameter scenario persistence', () => {
       lumpSumEur: 0,
       monthlyContributionEur: 500,
       indexContributionsToInflation: true,
+      rebalanceSchedule: 'monthly' as const,
       horizonYears: 20,
       seed: 42,
     };
     const pureDcaSearch = serializeScenarioToSearch(pureDca);
     expect(pureDcaSearch).toBe(
-      '?stocks=60&lumpSum=0&monthly=500&indexInflation=1&horizon=20&seed=42',
+      '?stocks=60&lumpSum=0&monthly=500&indexInflation=1&rebalance=monthly&horizon=20&seed=42',
     );
     expect(parseScenarioFromSearch(pureDcaSearch)).toEqual(pureDca);
   });
 
   it('clamps out-of-range values to safe inclusive bounds and rounds integer fields', () => {
     const belowMin = parseScenarioFromSearch(
-      '?stocks=-25&lumpSum=-10&monthly=-50&indexInflation=0&horizon=0&seed=-7.8',
+      '?stocks=-25&lumpSum=-10&monthly=-50&indexInflation=0&rebalance=buy-and-hold&horizon=0&seed=-7.8',
     );
     expect(belowMin).toEqual({
       stocksPct: SCENARIO_BOUNDS.stocksPct.min,
       lumpSumEur: SCENARIO_BOUNDS.lumpSumEur.min,
       monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.min,
       indexContributionsToInflation: false,
+      rebalanceSchedule: 'buy-and-hold',
       horizonYears: SCENARIO_BOUNDS.horizonYears.min,
       seed: -8,
     });
@@ -70,6 +73,7 @@ describe('URL query-parameter scenario persistence', () => {
       lumpSumEur: SCENARIO_BOUNDS.lumpSumEur.max,
       monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.max,
       indexContributionsToInflation: true,
+      rebalanceSchedule: 'buy-and-hold',
       horizonYears: SCENARIO_BOUNDS.horizonYears.max,
       seed: 42,
     });
@@ -82,6 +86,7 @@ describe('URL query-parameter scenario persistence', () => {
       lumpSumEur: 150_000,
       monthlyContributionEur: 751,
       indexContributionsToInflation: false,
+      rebalanceSchedule: 'buy-and-hold',
       horizonYears: 15,
       seed: 10,
     });
@@ -93,6 +98,7 @@ describe('URL query-parameter scenario persistence', () => {
       lumpSumEur: 0,
       monthlyContributionEur: 800,
       indexContributionsToInflation: true,
+      rebalanceSchedule: 'annual',
       horizonYears: 12,
       seed: 9,
     });
@@ -103,6 +109,7 @@ describe('URL query-parameter scenario persistence', () => {
       initialLumpSumEur: 0,
       monthlyContributionEur: 800,
       indexContributionsToInflation: true,
+      rebalanceSchedule: 'annual',
       timeHorizonYears: 12,
       seed: 9,
     });
