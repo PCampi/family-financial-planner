@@ -117,13 +117,13 @@ Plan: [tasks/plan.md](plan.md)
 **Description:** Create pure serialization and parsing helpers in `src/ui/scenarioUrl.ts` so the minimal tracer-bullet scenario (`stocks`, `lumpSum`, `horizon`, `seed`) lives solely in URL query parameters with safe clamping and defaults per [ADR 0002](../docs/adr/0002-client-side-web-worker-simulation.md).
 
 **Acceptance criteria:**
-- [ ] `parseScenarioFromSearch` and `serializeScenarioToSearch` round-trip valid tracer-bullet scenarios losslessly.
-- [ ] Missing, non-numeric, or out-of-range query parameters fall back safely to clamped valid defaults without throwing.
-- [ ] Unit tests verify round-trip fidelity, missing-param defaults, and boundary clamping (`stocks` in `[0, 100]`, positive `lumpSum`, valid `horizon`).
+- [x] `parseScenarioFromSearch` and `serializeScenarioToSearch` round-trip valid tracer-bullet scenarios losslessly.
+- [x] Missing, non-numeric, or out-of-range query parameters fall back safely to clamped valid defaults without throwing.
+- [x] Unit tests verify round-trip fidelity, missing-param defaults, and boundary clamping (`stocks` in `[0, 100]`, positive `lumpSum`, valid `horizon`).
 
 **Verification:**
-- [ ] Typecheck passes: `npm run typecheck`
-- [ ] Tests pass: `npm test`
+- [x] Typecheck passes: `npm run typecheck`
+- [x] Tests pass: `npm test`
 
 **Dependencies:** Task 3
 
