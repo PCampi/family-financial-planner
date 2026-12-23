@@ -13,6 +13,14 @@ One of the two investable categories in a portfolio — `Stocks` or `Bonds` — 
 The desired percentage weight split between `Stocks` and `Bonds`, summing to 100%.
 _Avoid_: Portfolio mix, split
 
+**Allocation Period**:
+A contiguous span of whole years within the `Time Horizon` during which a single `Target Allocation` applies.
+_Avoid_: Time frame, phase, bucket, tranche
+
+**Allocation Schedule**:
+The ordered, gapless sequence of one or more `Allocation Period`s covering the entire `Time Horizon`.
+_Avoid_: Glide path, allocation plan, period list
+
 **Volatility**:
 The annualised standard deviation of an `Asset Class`'s return.
 _Avoid_: Stddev, risk, variance (as an input)
@@ -38,6 +46,10 @@ _Avoid_: Funding plan
 
 **Cash-Flow-First Rebalancing**:
 Automated rebalancing that directs incoming `Dollar-Cost Averaging` contributions to the underweight `Asset Class` first, selling the overweight `Asset Class` only on the scheduled rebalance date if drift remains.
+
+**Period-Boundary Rebalance**:
+A one-time taxable rebalance executed when entering a new `Allocation Period` to align holdings with its `Target Allocation`, configurable under `Buy-and-Hold` and automatically covered under `Annual` or `Monthly` rebalancing.
+_Avoid_: Transition trade, glide-path shift
 
 ### Italian Tax Model
 
@@ -72,7 +84,7 @@ The range enclosing a stated share of simulated paths at each point in time — 
 _Avoid_: Confidence interval
 
 **Portfolio Variance**:
-The combined annualised return variance of the blended `Stocks` and `Bonds` portfolio.
+The annualised nominal return variance experienced by the blended `Stocks` and `Bonds` portfolio across the `Allocation Schedule`, reflecting actual weight drift, rebalancing, and period transitions.
 _Avoid_: Global variance
 
 **Terminal Wealth Variance**:
