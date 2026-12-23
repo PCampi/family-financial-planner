@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SIMULATION_INPUT, type SimulationInput } from './types';
+import { runSimulation } from './simulate';
+
+describe('Deterministic GBM Monte Carlo simulator', () => {
+  it('produces bit-identical results for identical inputs and seeds, and diverges for different seeds', () => {
+    const first = runSimulation(DEFAULT_SIMULATION_INPUT);
+    const second = runSimulation(DEFAULT_SIMULATION_INPUT);
+    const differentSeed = runSimulation({ ...DEFAULT_SIMULATION_INPUT, seed: 99 });
+
+    expect(first).toEqual(second);
+    expect(first.terminalRealMedian).not.toBe(differentSeed.terminalRealMedian);
+    expect(first.yearlySeries).toHaveLength(DEFAULT_SIMULATION_INPUT.timeHorizonYears + 1);
+    expect(first.yearlySeries[0]).toEqual({
+      year: 0,
+      realP5: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
+      realP50: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
+      realP95: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
+      nominalP50: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
+    });
+  });
+
+  it('matches hand-derived closed-form compounding minus Italian UCITS ETF tax under zero volatility', () => {
+    const input: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.6,
+      initialLumpSumEur: 100_000,
+      timeHorizonYears: 10,
+      numPaths: 50,
+      stocksExpectedReturn: 0.1,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0.04,
+      bondsVolatility: 0,
+      inflationRate: 0.02,
+    };
+
+    const result = runSimulation(input);
+
+    // Independent analytical derivation for T = 10 years:
+    // Stocks: 60,000 * 1.1^10, gain taxed at 26%
+    const stocksGross = 60_000 * 1.1 ** 10;
+    const stocksNet = stocksGross - (stocksGross - 60_000) * 0.26;
+    // Bonds: 40,000 * 1.04^10, gain taxed at 12.5%
+    const bondsGross = 40_000 * 1.04 ** 10;
+    const bondsNet = bondsGross - (bondsGross - 40_000) * 0.125;
+    const expectedNominal = stocksNet + bondsNet;
+    const expectedReal = expectedNominal / 1.02 ** 10;
+
+    expect(result.terminalNominalMedian).toBeCloseTo(expectedNominal, 4);
+    expect(result.terminalRealMedian).toBeCloseTo(expectedReal, 4);
+
+    const terminalPoint = result.yearlySeries[10];
+    expect(terminalPoint?.realP5).toBeCloseTo(expectedReal, 4);
+    expect(terminalPoint?.realP50).toBeCloseTo(expectedReal, 4);
+    expect(terminalPoint?.realP95).toBeCloseTo(expectedReal, 4);
+    expect(terminalPoint?.nominalP50).toBeCloseTo(expectedNominal, 4);
+  });
+
+  it('scales linearly with Initial Lump Sum (homogeneity of degree 1)', () => {
+    const base = runSimulation({ ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: 100_000, numPaths: 200 });
+    const doubled = runSimulation({ ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: 200_000, numPaths: 200 });
+
+    expect(doubled.terminalRealMedian).toBeCloseTo(base.terminalRealMedian * 2, 4);
+    expect(doubled.terminalNominalMedian).toBeCloseTo(base.terminalNominalMedian * 2, 4);
+    for (let i = 0; i < base.yearlySeries.length; i += 1) {
+      const b = base.yearlySeries[i];
+      const d = doubled.yearlySeries[i];
+      expect(d?.realP5).toBeCloseTo((b?.realP5 ?? 0) * 2, 4);
+      expect(d?.realP50).toBeCloseTo((b?.realP50 ?? 0) * 2, 4);
+      expect(d?.realP95).toBeCloseTo((b?.realP95 ?? 0) * 2, 4);
+    }
+  });
+
+  it('satisfies percentile ordering and Real Wealth < Nominal Wealth under positive inflation', () => {
+    const result = runSimulation({ ...DEFAULT_SIMULATION_INPUT, numPaths: 300, inflationRate: 0.03 });
+
+    for (const point of result.yearlySeries) {
+      expect(point.realP5).toBeLessThanOrEqual(point.realP50);
+      expect(point.realP50).toBeLessThanOrEqual(point.realP95);
+      if (point.year > 0) {
+        expect(point.realP50).toBeLessThan(point.nominalP50);
+      }
+    }
+    expect(result.terminalRealMedian).toBeLessThan(result.terminalNominalMedian);
+  });
+
+  it('handles 100% Stocks and 100% Bonds edge allocations with their respective tax rates', () => {
+    const zeroVolBase: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 50_000,
+      timeHorizonYears: 5,
+      numPaths: 10,
+      stocksExpectedReturn: 0.08,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0.08,
+      bondsVolatility: 0,
+      inflationRate: 0,
+    };
+
+    const allStocks = runSimulation({ ...zeroVolBase, targetStocksWeight: 1 });
+    const allBonds = runSimulation({ ...zeroVolBase, targetStocksWeight: 0 });
+
+    // Same gross growth, but Bonds pay 12.5% tax vs Stocks 26% tax
+    const gross = 50_000 * 1.08 ** 5;
+    const gain = gross - 50_000;
+    expect(allStocks.terminalNominalMedian).toBeCloseTo(gross - gain * 0.26, 4);
+    expect(allBonds.terminalNominalMedian).toBeCloseTo(gross - gain * 0.125, 4);
+    expect(allBonds.terminalRealMedian).toBeGreaterThan(allStocks.terminalRealMedian);
+  });
+
+  it('respects asset correlation in multi-asset shocks', () => {
+    const base: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.5,
+      timeHorizonYears: 10,
+      numPaths: 400,
+      stocksVolatility: 0.2,
+      bondsVolatility: 0.2,
+      inflationRate: 0,
+    };
+
+    const positiveCorr = runSimulation({ ...base, assetCorrelation: 0.95 });
+    const negativeCorr = runSimulation({ ...base, assetCorrelation: -0.95 });
+
+    // Negative correlation diversifies portfolio variance, narrowing the p5-p95 spread
+    const posLast = positiveCorr.yearlySeries[10]!;
+    const negLast = negativeCorr.yearlySeries[10]!;
+    expect(negLast.realP95 - negLast.realP5).toBeLessThan(posLast.realP95 - posLast.realP5);
+  });
+
+  it('applies Ito volatility drag (-0.5 * sigma^2) so zero-return volatile median falls below initial capital', () => {
+    // Under GBM with r = 0, sigma = 0.40, T = 10, exact median gross wealth is 100,000 * exp(-0.5 * 0.16 * 10) = 44,932.90
+    const result = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 1,
+      initialLumpSumEur: 100_000,
+      timeHorizonYears: 10,
+      numPaths: 1_000,
+      stocksExpectedReturn: 0,
+      stocksVolatility: 0.4,
+      inflationRate: 0,
+    });
+
+    expect(result.terminalRealMedian).toBeLessThan(60_000);
+    expect(result.terminalRealMedian).toBeGreaterThan(30_000);
+  });
+
+  it('computes exact interpolated percentiles and correlated Cholesky shocks for an injected PRNG', () => {
+    // 3 paths, 1 year (12 monthly draws per path = 36 total draws)
+    // Path 0: constant z1 = -1, z2 = 0
+    // Path 1: constant z1 = 0,  z2 = 1
+    // Path 2: constant z1 = 1,  z2 = 1
+    const shocksByPath: readonly (readonly [number, number])[] = [
+      [-1, 0],
+      [0, 1],
+      [1, 1],
+    ];
+    let drawCount = 0;
+    const injectedPrng = {
+      nextUniform: () => 0.5,
+      nextStandardNormalPair: () => {
+        const pathIndex = Math.floor(drawCount / 12);
+        drawCount += 1;
+        return shocksByPath[pathIndex]!;
+      },
+    };
+
+    const input: SimulationInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.5,
+      initialLumpSumEur: 200_000,
+      timeHorizonYears: 1,
+      numPaths: 3,
+      stocksExpectedReturn: 0,
+      stocksVolatility: 0.12,
+      bondsExpectedReturn: 0,
+      bondsVolatility: 0.12,
+      assetCorrelation: 0.6, // sqrt(1 - 0.6^2) = 0.8 exact
+      inflationRate: 0,
+    };
+
+    const result = runSimulation(input, injectedPrng);
+    expect(drawCount).toBe(36);
+
+    // Exact analytical 1-year terminal net wealth for each path (sigma = 0.12, dt = 1/12):
+    // 12 identical monthly steps multiply price by exp(-0.5 * 0.12^2 + 0.12 * sqrt(12) * shock)
+    const sigma = 0.12;
+    const expectedPathNet = shocksByPath.map(([z1, z2]) => {
+      const stocksPrice = Math.exp(-0.5 * sigma * sigma + sigma * Math.sqrt(12) * z1);
+      const bondsShock = 0.6 * z1 + 0.8 * z2;
+      const bondsPrice = Math.exp(-0.5 * sigma * sigma + sigma * Math.sqrt(12) * bondsShock);
+      const sGross = 100_000 * stocksPrice;
+      const sNet = sGross - Math.max(0, sGross - 100_000) * 0.26;
+      const bGross = 100_000 * bondsPrice;
+      const bNet = bGross - Math.max(0, bGross - 100_000) * 0.125;
+      return sNet + bNet;
+    });
+    const sorted = [...expectedPathNet].sort((a, b) => a - b);
+
+    // Linear interpolation on 3 sorted values (lastIndex = 2):
+    // p5 => pos = 0.10 => sorted[0] + 0.10 * (sorted[1] - sorted[0])
+    // p50 => pos = 1.00 => sorted[1]
+    // p95 => pos = 1.90 => sorted[1] + 0.90 * (sorted[2] - sorted[1])
+    const expectedP5 = sorted[0]! + 0.1 * (sorted[1]! - sorted[0]!);
+    const expectedP50 = sorted[1]!;
+    const expectedP95 = sorted[1]! + 0.9 * (sorted[2]! - sorted[1]!);
+
+    const terminal = result.yearlySeries[1]!;
+    expect(terminal.realP5).toBeCloseTo(expectedP5, 6);
+    expect(terminal.realP50).toBeCloseTo(expectedP50, 6);
+    expect(terminal.realP95).toBeCloseTo(expectedP95, 6);
+    expect(result.terminalRealMedian).toBeCloseTo(expectedP50, 6);
+  });
+});

@@ -1,0 +1,47 @@
+import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
+
+export interface SimulationInput {
+  readonly targetStocksWeight: number;
+  readonly initialLumpSumEur: number;
+  readonly timeHorizonYears: number;
+  readonly numPaths: number;
+  readonly seed: number;
+  readonly stocksExpectedReturn: number;
+  readonly stocksVolatility: number;
+  readonly bondsExpectedReturn: number;
+  readonly bondsVolatility: number;
+  readonly assetCorrelation: number;
+  readonly inflationRate: number;
+  readonly stocksTaxRate: number;
+  readonly bondsTaxRate: number;
+}
+
+export interface YearlyPercentilePoint {
+  readonly year: number;
+  readonly realP5: number;
+  readonly realP50: number;
+  readonly realP95: number;
+  readonly nominalP50: number;
+}
+
+export interface SimulationResult {
+  readonly yearlySeries: readonly YearlyPercentilePoint[];
+  readonly terminalRealMedian: number;
+  readonly terminalNominalMedian: number;
+}
+
+export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
+  targetStocksWeight: 0.6,
+  initialLumpSumEur: 100_000,
+  timeHorizonYears: 20,
+  numPaths: 500,
+  seed: 42,
+  stocksExpectedReturn: 0.07,
+  stocksVolatility: 0.16,
+  bondsExpectedReturn: 0.03,
+  bondsVolatility: 0.05,
+  assetCorrelation: 0.0,
+  inflationRate: 0.02,
+  stocksTaxRate: STOCKS_TAX_RATE,
+  bondsTaxRate: GOVERNMENT_BONDS_TAX_RATE,
+};

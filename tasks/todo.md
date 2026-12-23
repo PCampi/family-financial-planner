@@ -60,13 +60,13 @@ Plan: [tasks/plan.md](plan.md)
 **Description:** Build the pure, framework-free two-asset (`Stocks`/`Bonds`) monthly `Log-Normal (GBM)` simulator in `src/domain/` using an injected deterministic seeded PRNG, `Lump Sum` + `Buy-and-Hold` + `Constant Inflation`, yearly hypothetical liquidation into `Real Wealth` and `Nominal Wealth`, and compact percentile aggregation (`p5`, `p50`, `p95`).
 
 **Acceptance criteria:**
-- [ ] Identical inputs and seeds produce bit-identical `SimulationResult` outputs; zero-volatility runs match hand-derived closed-form compounding minus Italian UCITS ETF tax and constant inflation deflation.
-- [ ] Independent invariant tests confirm degree-1 linear scaling (doubling `Lump Sum` exactly doubles all wealth percentiles), `Real Wealth < Nominal Wealth` under positive `Inflation Rate`, and single-asset edge allocations (`100% Stocks` vs `100% Bonds`).
-- [ ] All `src/domain/` modules remain pure TypeScript with zero runtime dependencies and use `GLOSSARY.md` terminology.
+- [x] Identical inputs and seeds produce bit-identical `SimulationResult` outputs; zero-volatility runs match hand-derived closed-form compounding minus Italian UCITS ETF tax and constant inflation deflation.
+- [x] Independent invariant tests confirm degree-1 linear scaling (doubling `Lump Sum` exactly doubles all wealth percentiles), `Real Wealth < Nominal Wealth` under positive `Inflation Rate`, and single-asset edge allocations (`100% Stocks` vs `100% Bonds`).
+- [x] All `src/domain/` modules remain pure TypeScript with zero runtime dependencies and use `GLOSSARY.md` terminology.
 
 **Verification:**
-- [ ] Typecheck passes: `npm run typecheck`
-- [ ] Tests pass: `npm test`
+- [x] Typecheck passes: `npm run typecheck`
+- [x] Tests pass: `npm test`
 
 **Dependencies:** Task 2
 
@@ -81,10 +81,10 @@ Plan: [tasks/plan.md](plan.md)
 ---
 
 ## Checkpoint: After Tasks 1–3 (Domain Foundation)
-- [ ] `npm run typecheck` passes with zero errors
-- [ ] `npm test` passes all domain unit & invariant tests
-- [ ] `src/domain/` has zero third-party/framework imports
-- [ ] Review domain contracts before wiring the Web Worker
+- [x] `npm run typecheck` passes with zero errors
+- [x] `npm test` passes all domain unit & invariant tests
+- [x] `src/domain/` has zero third-party/framework imports
+- [x] Review domain contracts before wiring the Web Worker
 
 ---
 
