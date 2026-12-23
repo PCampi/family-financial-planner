@@ -97,4 +97,24 @@ test.describe('Tracer bullet end-to-end flow', () => {
     await expect(realLocator).toHaveText(realBeforeReload ?? '');
     await expect(nominalLocator).toHaveText(nominalBeforeReload ?? '');
   });
+
+  test('renders unique Y-axis tick labels without duplicate 0/1k rounding collisions for small Lump Sum scenarios', async ({
+    page,
+  }) => {
+    for (const url of [
+      '/?stocks=60&lumpSum=1000&horizon=1&seed=42',
+      '/?stocks=60&lumpSum=1000&horizon=20&seed=42',
+    ]) {
+      await page.goto(url);
+      await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
+
+      const yTickLocator = page.locator('svg .recharts-yAxis-tick-labels text');
+      await expect(yTickLocator.first()).toBeVisible();
+
+      const yTicks = await yTickLocator.allTextContents();
+      expect(yTicks.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(yTicks).size).toBe(yTicks.length);
+      expect(yTicks[0]).toBe('€0');
+    }
+  });
 });

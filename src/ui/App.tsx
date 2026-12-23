@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { YearlyPercentilePoint } from '../domain/types';
+import { formatAxisEur, formatEur } from './format';
 import {
   SCENARIO_BOUNDS,
   parseScenarioFromSearch,
@@ -17,23 +18,6 @@ import {
   type TracerScenario,
 } from './scenarioUrl';
 import { useSimulation } from './useSimulation';
-
-const eurFormatter = new Intl.NumberFormat('en-IE', {
-  style: 'currency',
-  currency: 'EUR',
-  maximumFractionDigits: 0,
-});
-
-function formatEur(value: number): string {
-  return eurFormatter.format(value);
-}
-
-function formatAxisEur(value: number): string {
-  if (value >= 1_000_000) {
-    return `€${(value / 1_000_000).toFixed(1)}M`;
-  }
-  return `€${Math.round(value / 1_000)}k`;
-}
 
 function parseBoundedInput(raw: string, min: number, max: number): number | null {
   if (raw.trim() === '') {
