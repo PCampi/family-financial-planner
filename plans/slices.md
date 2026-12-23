@@ -11,7 +11,7 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 ## Slice 2 — Performance & Drawdown Analytics (`Done`)
 - **Scope:** `Real IRR` (money-weighted on actual cash flows), Real & Nominal `Time-Weighted CAGR (TWR)` (independent of DCA timing), `Max Drawdown`, `Time to Recovery` (censored `Infinity` median + conditional mean over recovered paths), `% Unrecovered Paths`, `Portfolio Variance`, `Terminal Wealth Variance`, and 95% `Percentile Band` (`2.5th–97.5th`).
 
-## Slice 3 — `Cash-Flow-First Rebalancing` & Realised Rebalancing Tax (`Planned`)
+## Slice 3 — `Cash-Flow-First Rebalancing` & Realised Rebalancing Tax (`Done`)
 - **Scope:** `sellHolding` with unchanged `PMC` on partial sales and `PMC = 0` reset on full exit ([ADR 0001](docs/adr/0001-italian-ucits-etf-tax-model.md)), immediate realised capital gains tax with non-offsettable losses, routing incoming `Dollar-Cost Averaging` deposits to the underweight `Asset Class` first, scheduled taxable rebalancing (`Buy-and-Hold` / `Annual` / `Monthly`), and keeping the real Time-Weighted Return Index net of realised rebalancing taxes.
 
 ## Slice 4 — `Fat-Tailed (Student-t)` Returns (`Planned`)
