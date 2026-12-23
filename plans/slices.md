@@ -17,7 +17,7 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 ## Slice 4 — `Fat-Tailed (Student-t)` Returns (`Done`)
 - **Scope:** Variance-matched bivariate common-gamma Student-t shocks for `Mild` ($\nu = 10$), `Moderate` ($\nu = 5$), and `Severe` ($\nu = 3$) tail presets, preserving input `Volatility` while thickening joint crash tails.
 
-## Slice 5 — `Stochastic Fat-Tailed Inflation` (`Planned`)
+## Slice 5 — `Stochastic Fat-Tailed Inflation` (`Done`)
 - **Scope:** Mean-reverting AR(1) inflation process around target `Inflation Rate` driven by variance-matched Student-t shocks (`Inflation Volatility` parameter), plugging directly into Slice 1's per-path monthly `cpi` tracker.
 
 ## Slice 6 — Remaining Market/Tax Controls & Scale (`Planned`)
