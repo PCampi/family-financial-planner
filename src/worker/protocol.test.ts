@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SIMULATION_INPUT } from '../domain/types';
+import {
+  handleWorkerMessage,
+  isLatestResponse,
+  parseWorkerRequest,
+  parseWorkerResponse,
+} from './protocol';
+
+describe('Web Worker simulation protocol', () => {
+  it('accepts valid requests including inclusive boundaries and rejects malformed or out-of-range requests', () => {
+    const valid = { requestId: 1, input: DEFAULT_SIMULATION_INPUT };
+    expect(parseWorkerRequest(valid)).toEqual(valid);
+
+    const boundaryValid = {
+      requestId: 1,
+      input: {
+        ...DEFAULT_SIMULATION_INPUT,
+        targetStocksWeight: 0,
+        initialLumpSumEur: 0.5,
+        stocksVolatility: 0,
+        bondsVolatility: 0,
+        assetCorrelation: -1,
+        stocksTaxRate: 0,
+        bondsTaxRate: 1,
+      },
+    };
+    expect(parseWorkerRequest(boundaryValid)).toEqual(boundaryValid);
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, targetStocksWeight: 1, assetCorrelation: 1 },
+      }),
+    ).not.toBeNull();
+
+    expect(parseWorkerRequest(null)).toBeNull();
+    expect(parseWorkerRequest('bad')).toBeNull();
+    expect(parseWorkerRequest({ requestId: 0, input: DEFAULT_SIMULATION_INPUT })).toBeNull();
+    expect(parseWorkerRequest({ requestId: 1.5, input: DEFAULT_SIMULATION_INPUT })).toBeNull();
+    expect(parseWorkerRequest({ requestId: 1, input: null })).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, targetStocksWeight: 1.5 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: 0 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, timeHorizonYears: 0 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, numPaths: 0 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, assetCorrelation: 2 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, stocksVolatility: -0.1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, bondsVolatility: -0.1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, stocksExpectedReturn: Number.NaN },
+      }),
+    ).toBeNull();
+  });
+
+  it('executes valid messages into compact ok responses and catches failures into error envelopes', () => {
+    const response = handleWorkerMessage({
+      requestId: 7,
+      input: { ...DEFAULT_SIMULATION_INPUT, numPaths: 20, timeHorizonYears: 5 },
+    });
+
+    expect(response.ok).toBe(true);
+    expect(response.requestId).toBe(7);
+    expect(parseWorkerResponse(response)).toEqual(response);
+    if (response.ok) {
+      expect(response.result.yearlySeries).toHaveLength(6);
+    }
+
+    const malformedResponse = handleWorkerMessage({ requestId: 9, input: 'invalid' });
+    expect(malformedResponse).toEqual({
+      requestId: 9,
+      ok: false,
+      error: 'Invalid simulation request',
+    });
+    expect(parseWorkerResponse(malformedResponse)).toEqual(malformedResponse);
+
+    const malformedNoId = handleWorkerMessage('garbage');
+    expect(malformedNoId).toEqual({
+      requestId: 0,
+      ok: false,
+      error: 'Invalid simulation request',
+    });
+
+    const malformedBadId = handleWorkerMessage({ requestId: 'bad', input: null });
+    expect(malformedBadId).toEqual({
+      requestId: 0,
+      ok: false,
+      error: 'Invalid simulation request',
+    });
+
+    const thrownResponse = handleWorkerMessage(
+      { requestId: 4, input: DEFAULT_SIMULATION_INPUT },
+      () => {
+        throw new Error('boom');
+      },
+    );
+    expect(thrownResponse).toEqual({
+      requestId: 4,
+      ok: false,
+      error: 'boom',
+    });
+
+    const nonErrorThrow = handleWorkerMessage(
+      { requestId: 5, input: DEFAULT_SIMULATION_INPUT },
+      () => {
+        throw 'unexpected';
+      },
+    );
+    expect(nonErrorThrow).toEqual({
+      requestId: 5,
+      ok: false,
+      error: 'Simulation failed',
+    });
+  });
+
+  it('validates worker responses and discards stale requestIds', () => {
+    expect(parseWorkerResponse(null)).toBeNull();
+    expect(parseWorkerResponse({ requestId: -1, ok: false, error: 'x' })).toBeNull();
+    expect(parseWorkerResponse({ requestId: 1.5, ok: false, error: 'x' })).toBeNull();
+    expect(parseWorkerResponse({ requestId: 1, ok: false, error: 123 })).toBeNull();
+    expect(parseWorkerResponse({ requestId: 1, ok: true, result: null })).toBeNull();
+    expect(parseWorkerResponse({ requestId: 1, ok: true, result: { yearlySeries: 'bad' } })).toBeNull();
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: { yearlySeries: [null], terminalRealMedian: 1, terminalNominalMedian: 1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: { yearlySeries: [], terminalRealMedian: Number.NaN, terminalNominalMedian: 1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: { yearlySeries: [], terminalRealMedian: 1, terminalNominalMedian: Number.NaN },
+      }),
+    ).toBeNull();
+    expect(parseWorkerResponse({ requestId: 1, ok: 'yes' })).toBeNull();
+
+    const stale = { requestId: 2, ok: false as const, error: 'old' };
+    const latest = { requestId: 3, ok: false as const, error: 'new' };
+    expect(isLatestResponse(stale, 3)).toBe(false);
+    expect(isLatestResponse(latest, 3)).toBe(true);
+  });
+});

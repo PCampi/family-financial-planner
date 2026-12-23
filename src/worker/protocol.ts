@@ -1,0 +1,158 @@
+import { runSimulation } from '../domain/simulate';
+import type { SimulationInput, SimulationResult, YearlyPercentilePoint } from '../domain/types';
+
+export interface WorkerRequest {
+  readonly requestId: number;
+  readonly input: SimulationInput;
+}
+
+export type WorkerResponse =
+  | {
+      readonly requestId: number;
+      readonly ok: true;
+      readonly result: SimulationResult;
+    }
+  | {
+      readonly requestId: number;
+      readonly ok: false;
+      readonly error: string;
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isPositiveNumber(value: unknown): value is number {
+  return isFiniteNumber(value) && value > 0;
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
+}
+
+function isNumberInRange(min: number, max: number): (value: unknown) => boolean {
+  return (value) => isFiniteNumber(value) && value >= min && value <= max;
+}
+
+const SIMULATION_INPUT_RULES: ReadonlyArray<
+  readonly [keyof SimulationInput, (value: unknown) => boolean]
+> = [
+  ['targetStocksWeight', isNumberInRange(0, 1)],
+  ['initialLumpSumEur', isPositiveNumber],
+  ['timeHorizonYears', isPositiveInteger],
+  ['numPaths', isPositiveInteger],
+  ['seed', isFiniteNumber],
+  ['stocksExpectedReturn', isFiniteNumber],
+  ['stocksVolatility', isNonNegativeNumber],
+  ['bondsExpectedReturn', isFiniteNumber],
+  ['bondsVolatility', isNonNegativeNumber],
+  ['assetCorrelation', isNumberInRange(-1, 1)],
+  ['inflationRate', isFiniteNumber],
+  ['stocksTaxRate', isNumberInRange(0, 1)],
+  ['bondsTaxRate', isNumberInRange(0, 1)],
+];
+
+const YEARLY_POINT_KEYS: readonly (keyof YearlyPercentilePoint)[] = [
+  'year',
+  'realP5',
+  'realP50',
+  'realP95',
+  'nominalP50',
+];
+
+function parseSimulationInput(value: unknown): SimulationInput | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  for (const [key, isValid] of SIMULATION_INPUT_RULES) {
+    if (!isValid(value[key])) {
+      return null;
+    }
+  }
+
+  return value as unknown as SimulationInput;
+}
+
+function isYearlyPoint(value: unknown): value is YearlyPercentilePoint {
+  return isRecord(value) && YEARLY_POINT_KEYS.every((key) => isFiniteNumber(value[key]));
+}
+
+function parseSimulationResult(value: unknown): SimulationResult | null {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.yearlySeries) ||
+    !value.yearlySeries.every(isYearlyPoint) ||
+    !isFiniteNumber(value.terminalRealMedian) ||
+    !isFiniteNumber(value.terminalNominalMedian)
+  ) {
+    return null;
+  }
+
+  return {
+    yearlySeries: value.yearlySeries,
+    terminalRealMedian: value.terminalRealMedian,
+    terminalNominalMedian: value.terminalNominalMedian,
+  };
+}
+
+export function parseWorkerRequest(data: unknown): WorkerRequest | null {
+  if (!isRecord(data) || !isPositiveInteger(data.requestId)) {
+    return null;
+  }
+
+  const input = parseSimulationInput(data.input);
+  return input ? { requestId: data.requestId, input } : null;
+}
+
+export function parseWorkerResponse(data: unknown): WorkerResponse | null {
+  if (
+    !isRecord(data) ||
+    !isNonNegativeNumber(data.requestId) ||
+    !Number.isInteger(data.requestId)
+  ) {
+    return null;
+  }
+
+  if (data.ok === true) {
+    const result = parseSimulationResult(data.result);
+    return result ? { requestId: data.requestId, ok: true, result } : null;
+  }
+
+  if (data.ok === false && typeof data.error === 'string') {
+    return { requestId: data.requestId, ok: false, error: data.error };
+  }
+
+  return null;
+}
+
+export function isLatestResponse(response: WorkerResponse, activeRequestId: number): boolean {
+  return response.requestId === activeRequestId;
+}
+
+export function handleWorkerMessage(
+  data: unknown,
+  execute: (input: SimulationInput) => SimulationResult = runSimulation,
+): WorkerResponse {
+  const request = parseWorkerRequest(data);
+  if (!request) {
+    const fallbackId =
+      isRecord(data) && isPositiveInteger(data.requestId) ? data.requestId : 0;
+    return { requestId: fallbackId, ok: false, error: 'Invalid simulation request' };
+  }
+
+  try {
+    return { requestId: request.requestId, ok: true, result: execute(request.input) };
+  } catch (caught) {
+    const error = caught instanceof Error ? caught.message : 'Simulation failed';
+    return { requestId: request.requestId, ok: false, error };
+  }
+}

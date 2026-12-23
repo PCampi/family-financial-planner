@@ -93,13 +93,13 @@ Plan: [tasks/plan.md](plan.md)
 **Description:** Define the validated request/response message protocol (`requestId` + compact `SimulationResult` payload) in `src/worker/protocol.ts` and implement the module Web Worker in `src/worker/simulation.worker.ts` executing `runSimulation` off the main thread per [ADR 0002](../docs/adr/0002-client-side-web-worker-simulation.md).
 
 **Acceptance criteria:**
-- [ ] Protocol boundary validators (`parseWorkerRequest`, `parseWorkerResponse`) reject malformed messages and expose a pure `isLatestResponse` guard for monotonic `requestId` ordering.
-- [ ] `simulation.worker.ts` executes `runSimulation` off-thread and returns either a compact `ok: true` result envelope or a structured `ok: false` error envelope.
-- [ ] Unit tests cover valid/invalid message parsing, error envelopes, and stale-response rejection.
+- [x] Protocol boundary validators (`parseWorkerRequest`, `parseWorkerResponse`) reject malformed messages and expose a pure `isLatestResponse` guard for monotonic `requestId` ordering.
+- [x] `simulation.worker.ts` executes `runSimulation` off-thread and returns either a compact `ok: true` result envelope or a structured `ok: false` error envelope.
+- [x] Unit tests cover valid/invalid message parsing, error envelopes, and stale-response rejection.
 
 **Verification:**
-- [ ] Typecheck passes: `npm run typecheck`
-- [ ] Tests pass: `npm test`
+- [x] Typecheck passes: `npm run typecheck`
+- [x] Tests pass: `npm test`
 
 **Dependencies:** Task 3
 
