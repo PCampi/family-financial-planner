@@ -40,7 +40,7 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 - **Cash-flow-first rebalancing**: Route incoming `Dollar-Cost Averaging` deposits to the underweight `Asset Class` first; execute taxable rebalancing sales only for remaining drift on the active schedule (`Annual`, `Monthly`, or `Buy-and-Hold`).
 - **Italian UCITS ETF taxation**: Follow [ADR 0001](docs/adr/0001-italian-ucits-etf-tax-model.md) for tax rates, `PMC` lifecycle, non-offsettable losses, hypothetical liquidation, and v1 omissions.
 - **Real & nominal outputs**: Report `Net Liquidatable Wealth` in both real and nominal EUR, keeping `Real IRR` (money-weighted) distinct from real and nominal `Time-Weighted CAGR (TWR)`.
-- **Drawdown & recovery integrity**: Compute `Max Drawdown` and `Time to Recovery` per path on the real Time-Weighted Return Index (unaffected by DCA deposits). Treat `Unrecovered Paths` as censored (`Infinity`) in the median `Time to Recovery`, report the conditional mean over recovered paths, and always display `% Unrecovered Paths`.
+- **Drawdown & recovery integrity**: Compute `Max Drawdown` and `Time to Recovery` per path on the real Time-Weighted Return Index (unaffected by DCA deposits). Treat `Unrecovered Paths` as censored (`Infinity`) in the `Time to Recovery` percentiles (`p50`, `p90`, `p95`), report the conditional mean over recovered paths, and always display `% Unrecovered Paths`.
 
 ## Documentation Discipline
 

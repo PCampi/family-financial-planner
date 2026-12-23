@@ -10,6 +10,8 @@ export interface PathDrawdownMetrics {
 export interface RecoverySummary {
   readonly maxDrawdownMedian: number;
   readonly timeToRecoveryMedianYears: number;
+  readonly timeToRecoveryP90Years: number;
+  readonly timeToRecoveryP95Years: number;
   readonly timeToRecoveryConditionalMeanYears: number | null;
   readonly unrecoveredPathsPct: number;
 }
@@ -137,6 +139,8 @@ export function aggregateRecoveryMetrics(
   return {
     maxDrawdownMedian: percentile(drawdowns, 0.5),
     timeToRecoveryMedianYears: percentile(recoveries, 0.5),
+    timeToRecoveryP90Years: percentile(recoveries, 0.9),
+    timeToRecoveryP95Years: percentile(recoveries, 0.95),
     timeToRecoveryConditionalMeanYears: recoveredCount > 0 ? recoveredSum / recoveredCount : null,
     unrecoveredPathsPct: (unrecoveredCount / count) * 100,
   };

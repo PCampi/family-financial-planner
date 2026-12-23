@@ -144,6 +144,8 @@ const SIMULATION_ANALYTICS_RULES: ReadonlyArray<ValidationRule<SimulationAnalyti
   ['terminalWealthVariance', isNonNegativeNumber],
   ['maxDrawdownMedian', isNumberInRange(0, 1)],
   ['timeToRecoveryMedianYears', isNonNegativeOrInfinity],
+  ['timeToRecoveryP90Years', isNonNegativeOrInfinity],
+  ['timeToRecoveryP95Years', isNonNegativeOrInfinity],
   ['timeToRecoveryConditionalMeanYears', isNullableNonNegativeNumber],
   ['unrecoveredPathsPct', isNumberInRange(0, 100)],
 ];

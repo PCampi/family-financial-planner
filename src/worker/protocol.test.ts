@@ -332,6 +332,8 @@ describe('Web Worker simulation protocol', () => {
       terminalWealthVariance: 1_000_000,
       maxDrawdownMedian: 0.25,
       timeToRecoveryMedianYears: Number.POSITIVE_INFINITY,
+      timeToRecoveryP90Years: Number.POSITIVE_INFINITY,
+      timeToRecoveryP95Years: Number.POSITIVE_INFINITY,
       timeToRecoveryConditionalMeanYears: null,
       unrecoveredPathsPct: 60,
     };
@@ -451,11 +453,36 @@ describe('Web Worker simulation protocol', () => {
           analytics: {
             ...validAnalytics,
             timeToRecoveryMedianYears: 2,
+            timeToRecoveryP90Years: 5,
+            timeToRecoveryP95Years: 7.5,
             timeToRecoveryConditionalMeanYears: 1.5,
           },
         },
       }),
     ).not.toBeNull();
+
+    for (const badRecovery of [
+      { timeToRecoveryP90Years: -1 },
+      { timeToRecoveryP90Years: Number.NaN },
+      { timeToRecoveryP90Years: undefined },
+      { timeToRecoveryP95Years: -0.5 },
+      { timeToRecoveryP95Years: Number.NaN },
+      { timeToRecoveryP95Years: undefined },
+    ]) {
+      expect(
+        parseWorkerResponse({
+          requestId: 1,
+          ok: true,
+          result: {
+            yearlySeries: [],
+            yearlyAllocation: validAllocation,
+            terminalRealMedian: 1,
+            terminalNominalMedian: 1,
+            analytics: { ...validAnalytics, ...badRecovery },
+          },
+        }),
+      ).toBeNull();
+    }
 
     expect(
       parseWorkerResponse({

@@ -363,10 +363,7 @@ function aggregateAnalytics(
       input.timeHorizonYears,
     ),
     terminalWealthVariance: calculatePopulationVariance(terminalRealPaths),
-    maxDrawdownMedian: recovery.maxDrawdownMedian,
-    timeToRecoveryMedianYears: recovery.timeToRecoveryMedianYears,
-    timeToRecoveryConditionalMeanYears: recovery.timeToRecoveryConditionalMeanYears,
-    unrecoveredPathsPct: recovery.unrecoveredPathsPct,
+    ...recovery,
   };
 }
 

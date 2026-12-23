@@ -1,9 +1,11 @@
+import type { RecoverySummary } from './analytics';
 import type { InflationModel } from './inflation';
 import type { RebalanceSchedule } from './rebalance';
 import type { ReturnModel } from './returns';
 import type { AllocationPeriod } from './schedule';
 import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
 
+export type { RecoverySummary } from './analytics';
 export type { InflationModel } from './inflation';
 export type { RebalanceSchedule } from './rebalance';
 export type { ReturnModel } from './returns';
@@ -43,16 +45,12 @@ export interface YearlyPercentilePoint {
   readonly nominalP50: number;
 }
 
-export interface SimulationAnalytics {
+export interface SimulationAnalytics extends RecoverySummary {
   readonly realIrrMedian: number;
   readonly realTwrCagrMedian: number;
   readonly nominalTwrCagrMedian: number;
   readonly portfolioVariance: number;
   readonly terminalWealthVariance: number;
-  readonly maxDrawdownMedian: number;
-  readonly timeToRecoveryMedianYears: number;
-  readonly timeToRecoveryConditionalMeanYears: number | null;
-  readonly unrecoveredPathsPct: number;
 }
 
 export interface YearlyAllocationPoint {

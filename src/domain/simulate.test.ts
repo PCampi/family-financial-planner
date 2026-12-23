@@ -387,6 +387,8 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(zeroTaxPositive.analytics.terminalWealthVariance).toBeCloseTo(0, 6);
     expect(zeroTaxPositive.analytics.maxDrawdownMedian).toBe(0);
     expect(zeroTaxPositive.analytics.timeToRecoveryMedianYears).toBe(0);
+    expect(zeroTaxPositive.analytics.timeToRecoveryP90Years).toBe(0);
+    expect(zeroTaxPositive.analytics.timeToRecoveryP95Years).toBe(0);
     expect(zeroTaxPositive.analytics.timeToRecoveryConditionalMeanYears).toBe(0);
     expect(zeroTaxPositive.analytics.unrecoveredPathsPct).toBe(0);
 
@@ -403,6 +405,8 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const expectedDeclineDrawdown = 1 - (0.9 / 1.02) ** 3;
     expect(declining.analytics.unrecoveredPathsPct).toBe(100);
     expect(declining.analytics.timeToRecoveryMedianYears).toBe(Number.POSITIVE_INFINITY);
+    expect(declining.analytics.timeToRecoveryP90Years).toBe(Number.POSITIVE_INFINITY);
+    expect(declining.analytics.timeToRecoveryP95Years).toBe(Number.POSITIVE_INFINITY);
     expect(declining.analytics.timeToRecoveryConditionalMeanYears).toBeNull();
     expect(declining.analytics.maxDrawdownMedian).toBeCloseTo(expectedDeclineDrawdown, 6);
 
@@ -481,6 +485,18 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     );
     expect(stocksWithDca.analytics.unrecoveredPathsPct).toBe(
       stocksLump.analytics.unrecoveredPathsPct,
+    );
+    expect(stocksLump.analytics.timeToRecoveryP90Years).toBeGreaterThanOrEqual(
+      stocksLump.analytics.timeToRecoveryMedianYears,
+    );
+    expect(stocksLump.analytics.timeToRecoveryP95Years).toBeGreaterThanOrEqual(
+      stocksLump.analytics.timeToRecoveryP90Years,
+    );
+    expect(stocksWithDca.analytics.timeToRecoveryP90Years).toBe(
+      stocksLump.analytics.timeToRecoveryP90Years,
+    );
+    expect(stocksWithDca.analytics.timeToRecoveryP95Years).toBe(
+      stocksLump.analytics.timeToRecoveryP95Years,
     );
     expect(stocksWithDca.analytics.realIrrMedian).not.toBeCloseTo(
       stocksLump.analytics.realIrrMedian,

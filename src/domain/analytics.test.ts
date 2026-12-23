@@ -115,16 +115,46 @@ describe('Domain analytics primitives', () => {
       ]);
       expect(mixed.maxDrawdownMedian).toBeCloseTo(0.3, 6);
       expect(mixed.timeToRecoveryMedianYears).toBeCloseTo(3.0, 6);
+      expect(mixed.timeToRecoveryP90Years).toBe(Number.POSITIVE_INFINITY);
+      expect(mixed.timeToRecoveryP95Years).toBe(Number.POSITIVE_INFINITY);
       expect(mixed.timeToRecoveryConditionalMeanYears).toBeCloseTo(2.0, 6);
       expect(mixed.unrecoveredPathsPct).toBeCloseTo(100 / 3, 6);
 
-      // Majority unrecovered => censored median is Infinity, conditional mean still over recovered paths
+      // All recovered [0..10] (11 paths) => exact p50=5, p90=9, p95=9.5
+      const allRecovered = aggregateRecoveryMetrics(
+        Array.from({ length: 11 }, (_, i) => ({
+          maxDrawdown: 0.1,
+          recoveryYears: i,
+          unrecovered: false,
+        })),
+      );
+      expect(allRecovered.timeToRecoveryMedianYears).toBeCloseTo(5, 6);
+      expect(allRecovered.timeToRecoveryP90Years).toBeCloseTo(9, 6);
+      expect(allRecovered.timeToRecoveryP95Years).toBeCloseTo(9.5, 6);
+
+      // 19 recovered (1..19) + 1 unrecovered (5%) => finite p50 (10.5) and p90 (18.1), censored p95 (Infinity)
+      const tailCensored = aggregateRecoveryMetrics([
+        ...Array.from({ length: 19 }, (_, i) => ({
+          maxDrawdown: 0.2,
+          recoveryYears: i + 1,
+          unrecovered: false,
+        })),
+        { maxDrawdown: 0.5, recoveryYears: Number.POSITIVE_INFINITY, unrecovered: true },
+      ]);
+      expect(tailCensored.timeToRecoveryMedianYears).toBeCloseTo(10.5, 6);
+      expect(tailCensored.timeToRecoveryP90Years).toBeCloseTo(18.1, 6);
+      expect(tailCensored.timeToRecoveryP95Years).toBe(Number.POSITIVE_INFINITY);
+      expect(tailCensored.unrecoveredPathsPct).toBeCloseTo(5, 6);
+
+      // Majority unrecovered => censored median/p90/p95 are Infinity, conditional mean still over recovered paths
       const majorityUnrecovered = aggregateRecoveryMetrics([
         { maxDrawdown: 0.2, recoveryYears: 1.5, unrecovered: false },
         { maxDrawdown: 0.4, recoveryYears: Number.POSITIVE_INFINITY, unrecovered: true },
         { maxDrawdown: 0.5, recoveryYears: Number.POSITIVE_INFINITY, unrecovered: true },
       ]);
       expect(majorityUnrecovered.timeToRecoveryMedianYears).toBe(Number.POSITIVE_INFINITY);
+      expect(majorityUnrecovered.timeToRecoveryP90Years).toBe(Number.POSITIVE_INFINITY);
+      expect(majorityUnrecovered.timeToRecoveryP95Years).toBe(Number.POSITIVE_INFINITY);
       expect(majorityUnrecovered.timeToRecoveryConditionalMeanYears).toBeCloseTo(1.5, 6);
       expect(majorityUnrecovered.unrecoveredPathsPct).toBeCloseTo(200 / 3, 6);
 
@@ -134,6 +164,8 @@ describe('Domain analytics primitives', () => {
         { maxDrawdown: 0.6, recoveryYears: Number.POSITIVE_INFINITY, unrecovered: true },
       ]);
       expect(allUnrecovered.timeToRecoveryMedianYears).toBe(Number.POSITIVE_INFINITY);
+      expect(allUnrecovered.timeToRecoveryP90Years).toBe(Number.POSITIVE_INFINITY);
+      expect(allUnrecovered.timeToRecoveryP95Years).toBe(Number.POSITIVE_INFINITY);
       expect(allUnrecovered.timeToRecoveryConditionalMeanYears).toBeNull();
       expect(allUnrecovered.unrecoveredPathsPct).toBe(100);
     });
