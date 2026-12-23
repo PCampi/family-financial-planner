@@ -659,4 +659,106 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     expect(fatDoubled.terminalRealMedian).toBeCloseTo(fatBase.terminalRealMedian * 2, 4);
   });
+
+  it('integrates Stochastic Fat-Tailed Inflation into per-path CPI, preserving nominal invariants, zero-vol collapse, dispersion monotonicity, and degree-1 scaling', () => {
+    expect(DEFAULT_SIMULATION_INPUT.inflationModel).toBe('constant');
+    expect(DEFAULT_SIMULATION_INPUT.inflationVolatility).toBe(0.015);
+
+    // 1) Under deterministic zero-vol assets, stochastic inflation leaves nominal wealth & nominal TWR exact while creating real dispersion
+    const detAssetsBase = {
+      ...DEFAULT_SIMULATION_INPUT,
+      stocksVolatility: 0,
+      bondsVolatility: 0,
+      monthlyContributionEur: 0,
+      numPaths: 300,
+      timeHorizonYears: 10,
+      seed: 123,
+    };
+    const constInf = runSimulation({ ...detAssetsBase, inflationModel: 'constant' });
+    const zeroVolStochInf = runSimulation({
+      ...detAssetsBase,
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0,
+    });
+    const lowVolStochInf = runSimulation({
+      ...detAssetsBase,
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0.01,
+    });
+    const highVolStochInfA = runSimulation({
+      ...detAssetsBase,
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0.03,
+    });
+    const highVolStochInfB = runSimulation({
+      ...detAssetsBase,
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0.03,
+    });
+
+    expect(highVolStochInfA).toEqual(highVolStochInfB);
+    expect(zeroVolStochInf.terminalRealMedian).toBeCloseTo(constInf.terminalRealMedian, 6);
+    expect(zeroVolStochInf.analytics.terminalWealthVariance).toBeCloseTo(0, 6);
+
+    expect(highVolStochInfA.terminalNominalMedian).toBeCloseTo(constInf.terminalNominalMedian, 6);
+    expect(highVolStochInfA.analytics.nominalTwrCagrMedian).toBeCloseTo(
+      constInf.analytics.nominalTwrCagrMedian,
+      8,
+    );
+    expect(lowVolStochInf.analytics.terminalWealthVariance).toBeGreaterThan(0);
+    expect(highVolStochInfA.analytics.terminalWealthVariance).toBeGreaterThan(
+      lowVolStochInf.analytics.terminalWealthVariance,
+    );
+    const highTerminal = highVolStochInfA.yearlySeries[highVolStochInfA.yearlySeries.length - 1]!;
+    expect(highTerminal.realP95).toBeGreaterThan(highTerminal.realP5);
+
+    // 2) Inflation-indexed DCA feeds stochastic per-path CPI into nominal deposits
+    const indexedConst = runSimulation({
+      ...detAssetsBase,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 500,
+      indexContributionsToInflation: true,
+      inflationModel: 'constant',
+    });
+    const indexedStoch = runSimulation({
+      ...detAssetsBase,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 500,
+      indexContributionsToInflation: true,
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0.03,
+    });
+    expect(indexedStoch.terminalNominalMedian).not.toBeCloseTo(
+      indexedConst.terminalNominalMedian,
+      0,
+    );
+    expect(indexedStoch.terminalRealMedian).toBeGreaterThan(0);
+
+    // 3) Linear degree-1 scaling holds with Stochastic Fat-Tailed Inflation + Student-t returns + DCA + Annual rebalancing
+    const fullBase = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      returnModel: 'student-t-moderate',
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0.02,
+      initialLumpSumEur: 50_000,
+      monthlyContributionEur: 500,
+      indexContributionsToInflation: true,
+      rebalanceSchedule: 'annual',
+      numPaths: 50,
+      timeHorizonYears: 5,
+    });
+    const fullDoubled = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      returnModel: 'student-t-moderate',
+      inflationModel: 'stochastic-t',
+      inflationVolatility: 0.02,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 1_000,
+      indexContributionsToInflation: true,
+      rebalanceSchedule: 'annual',
+      numPaths: 50,
+      timeHorizonYears: 5,
+    });
+    expect(fullDoubled.terminalRealMedian).toBeCloseTo(fullBase.terminalRealMedian * 2, 4);
+  });
 });

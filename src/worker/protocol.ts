@@ -1,5 +1,6 @@
 import { runSimulation } from '../domain/simulate';
 import type {
+  InflationModel,
   RebalanceSchedule,
   ReturnModel,
   SimulationAnalytics,
@@ -46,6 +47,11 @@ const VALID_RETURN_MODELS: ReadonlySet<string> = new Set<ReturnModel>([
   'student-t-mild',
   'student-t-moderate',
   'student-t-severe',
+]);
+
+const VALID_INFLATION_MODELS: ReadonlySet<string> = new Set<InflationModel>([
+  'constant',
+  'stochastic-t',
 ]);
 
 function isBoolean(value: unknown): value is boolean {
@@ -95,6 +101,7 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
   ['indexContributionsToInflation', isBoolean],
   ['rebalanceSchedule', isOneOf(VALID_REBALANCE_SCHEDULES)],
   ['returnModel', isOneOf(VALID_RETURN_MODELS)],
+  ['inflationModel', isOneOf(VALID_INFLATION_MODELS)],
   ['timeHorizonYears', isPositiveInteger],
   ['numPaths', isPositiveInteger],
   ['seed', isFiniteNumber],
@@ -104,6 +111,7 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
   ['bondsVolatility', isNonNegativeNumber],
   ['assetCorrelation', isNumberInRange(-1, 1)],
   ['inflationRate', isFiniteNumber],
+  ['inflationVolatility', isNonNegativeNumber],
   ['stocksTaxRate', isNumberInRange(0, 1)],
   ['bondsTaxRate', isNumberInRange(0, 1)],
 ];

@@ -109,6 +109,28 @@ describe('Web Worker simulation protocol', () => {
     expect(
       parseWorkerRequest({
         requestId: 1,
+        input: {
+          ...DEFAULT_SIMULATION_INPUT,
+          inflationModel: 'stochastic-t',
+          inflationVolatility: 0,
+        },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, inflationModel: 'ou' },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, inflationVolatility: -0.01 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
         input: { ...DEFAULT_SIMULATION_INPUT, indexContributionsToInflation: 'true' },
       }),
     ).toBeNull();

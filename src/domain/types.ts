@@ -1,7 +1,9 @@
+import type { InflationModel } from './inflation';
 import type { RebalanceSchedule } from './rebalance';
 import type { ReturnModel } from './returns';
 import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
 
+export type { InflationModel } from './inflation';
 export type { RebalanceSchedule } from './rebalance';
 export type { ReturnModel } from './returns';
 
@@ -12,6 +14,7 @@ export interface SimulationInput {
   readonly indexContributionsToInflation: boolean;
   readonly rebalanceSchedule: RebalanceSchedule;
   readonly returnModel: ReturnModel;
+  readonly inflationModel: InflationModel;
   readonly timeHorizonYears: number;
   readonly numPaths: number;
   readonly seed: number;
@@ -21,6 +24,7 @@ export interface SimulationInput {
   readonly bondsVolatility: number;
   readonly assetCorrelation: number;
   readonly inflationRate: number;
+  readonly inflationVolatility: number;
   readonly stocksTaxRate: number;
   readonly bondsTaxRate: number;
 }
@@ -61,6 +65,7 @@ export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
   indexContributionsToInflation: false,
   rebalanceSchedule: 'buy-and-hold',
   returnModel: 'gbm',
+  inflationModel: 'constant',
   timeHorizonYears: 20,
   numPaths: 500,
   seed: 42,
@@ -70,6 +75,7 @@ export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
   bondsVolatility: 0.05,
   assetCorrelation: 0.0,
   inflationRate: 0.02,
+  inflationVolatility: 0.015,
   stocksTaxRate: STOCKS_TAX_RATE,
   bondsTaxRate: GOVERNMENT_BONDS_TAX_RATE,
 };

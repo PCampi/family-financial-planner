@@ -7,6 +7,11 @@ import {
   percentile,
   type PathDrawdownMetrics,
 } from './analytics';
+import {
+  createMonthlyInflationParams,
+  stepMonthlyInflation,
+  type MonthlyInflationParams,
+} from './inflation';
 import { createPrng, type SeededPrng } from './prng';
 import {
   rebalanceHoldings,
@@ -40,7 +45,7 @@ interface PathModelConstants {
   readonly stocksGbm: MonthlyGbmParams;
   readonly bondsGbm: MonthlyGbmParams;
   readonly corrComplement: number;
-  readonly monthlyInflationFactor: number;
+  readonly inflation: MonthlyInflationParams;
 }
 
 interface SimulatedBatch {
@@ -79,7 +84,11 @@ function createPathConstants(input: SimulationInput): PathModelConstants {
     stocksGbm: computeMonthlyGbmParams(input.stocksExpectedReturn, input.stocksVolatility),
     bondsGbm: computeMonthlyGbmParams(input.bondsExpectedReturn, input.bondsVolatility),
     corrComplement: Math.sqrt(1 - input.assetCorrelation * input.assetCorrelation),
-    monthlyInflationFactor: (1 + input.inflationRate) ** MONTHLY_DT,
+    inflation: createMonthlyInflationParams(
+      input.inflationModel,
+      input.inflationRate,
+      input.inflationVolatility,
+    ),
   };
 }
 
@@ -103,6 +112,7 @@ function simulateSinglePath(
   let stocksPrice = 1;
   let bondsPrice = 1;
   let cpi = 1;
+  let monthlyInflationLogRate = constants.inflation.targetMonthlyLogRate;
   let nominalTwr = 1;
   let realTwr = 1;
 
@@ -150,13 +160,15 @@ function simulateSinglePath(
       );
       stocksPrice *= Math.exp(constants.stocksGbm.drift + constants.stocksGbm.diffusion * stocksShock);
       bondsPrice *= Math.exp(constants.bondsGbm.drift + constants.bondsGbm.diffusion * bondsShock);
-      cpi *= constants.monthlyInflationFactor;
+      const inflationStep = stepMonthlyInflation(monthlyInflationLogRate, constants.inflation, prng);
+      monthlyInflationLogRate = inflationStep.monthlyLogRate;
+      cpi *= inflationStep.monthlyFactor;
 
       if (startGross > 0) {
         const endGross = stocksHolding.units * stocksPrice + bondsHolding.units * bondsPrice;
         const monthlyNomFactor = endGross / startGross;
         nominalTwr *= monthlyNomFactor;
-        realTwr *= monthlyNomFactor / constants.monthlyInflationFactor;
+        realTwr *= monthlyNomFactor / inflationStep.monthlyFactor;
       }
       realTwrSeries[monthIndex + 1] = realTwr;
     }
