@@ -14,7 +14,7 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 ## Slice 3 — `Cash-Flow-First Rebalancing` & Realised Rebalancing Tax (`Done`)
 - **Scope:** `sellHolding` with unchanged `PMC` on partial sales and `PMC = 0` reset on full exit ([ADR 0001](docs/adr/0001-italian-ucits-etf-tax-model.md)), immediate realised capital gains tax with non-offsettable losses, routing incoming `Dollar-Cost Averaging` deposits to the underweight `Asset Class` first, scheduled taxable rebalancing (`Buy-and-Hold` / `Annual` / `Monthly`), and keeping the real Time-Weighted Return Index net of realised rebalancing taxes.
 
-## Slice 4 — `Fat-Tailed (Student-t)` Returns (`Planned`)
+## Slice 4 — `Fat-Tailed (Student-t)` Returns (`Done`)
 - **Scope:** Variance-matched bivariate common-gamma Student-t shocks for `Mild` ($\nu = 10$), `Moderate` ($\nu = 5$), and `Severe` ($\nu = 3$) tail presets, preserving input `Volatility` while thickening joint crash tails.
 
 ## Slice 5 — `Stochastic Fat-Tailed Inflation` (`Planned`)
