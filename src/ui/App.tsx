@@ -10,15 +10,18 @@ import {
   YAxis,
 } from 'recharts';
 import type {
+  BondsTaxProfile,
   InflationModel,
   RebalanceSchedule,
   ReturnModel,
   SimulationAnalytics,
+  SimulationResult,
   YearlyPercentilePoint,
 } from '../domain/types';
 import {
   formatAxisEur,
   formatEur,
+  formatInteger,
   formatPercent,
   formatPortfolioVariance,
   formatRecoveryYears,
@@ -26,12 +29,13 @@ import {
   formatTerminalWealthVariance,
 } from './format';
 import {
+  DEFAULT_TRACER_SCENARIO,
   SCENARIO_BOUNDS,
   parseScenarioFromSearch,
   serializeScenarioToSearch,
   type TracerScenario,
 } from './scenarioUrl';
-import { useSimulation } from './useSimulation';
+import { useSimulation, type SimulationStatus } from './useSimulation';
 
 function parseBoundedInput(
   raw: string,
@@ -64,6 +68,11 @@ const RETURN_MODEL_LABELS: Readonly<Record<ReturnModel, string>> = {
   'student-t-severe': 'Fat-Tailed (Student-t) — Severe (ν = 3)',
 };
 
+const BONDS_TAX_SUMMARY: Readonly<Record<BondsTaxProfile, string>> = {
+  government: 'Gov Bonds 12.5%',
+  corporate: 'Corp Bonds 26%',
+};
+
 interface SelectOption<T extends string> {
   readonly value: T;
   readonly label: string;
@@ -87,11 +96,16 @@ const INFLATION_MODEL_OPTIONS: readonly SelectOption<InflationModel>[] = [
   { value: 'stochastic-t', label: 'Stochastic Fat-Tailed Inflation' },
 ];
 
+const BONDS_TAX_OPTIONS: readonly SelectOption<BondsTaxProfile>[] = [
+  { value: 'government', label: 'Government Bonds (12.5%)' },
+  { value: 'corporate', label: 'Corporate Bonds (26%)' },
+];
+
 function describeInflationModel(scenario: TracerScenario): string {
   if (scenario.inflationModel === 'stochastic-t') {
-    return `Stochastic Fat-Tailed Inflation (2%, σ = ${scenario.inflationVolatilityPct}%)`;
+    return `Stochastic Fat-Tailed Inflation (${scenario.inflationRatePct}%, σ = ${scenario.inflationVolatilityPct}%)`;
   }
-  return 'Constant Inflation (2%)';
+  return `Constant Inflation (${scenario.inflationRatePct}%)`;
 }
 
 function describeContributionStrategy(scenario: TracerScenario): string {
@@ -104,105 +118,248 @@ function describeContributionStrategy(scenario: TracerScenario): string {
   return 'Lump Sum';
 }
 
-interface ScenarioControlsProps {
+interface ControlGroupProps {
   readonly scenario: TracerScenario;
   readonly onUpdate: (patch: Partial<TracerScenario>) => void;
 }
 
-function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
+function PortfolioControls({ scenario, onUpdate }: ControlGroupProps) {
   return (
-    <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
-      <NumberField
-        id="stocks-pct"
-        label="Target Allocation (Stocks %)"
-        value={scenario.stocksPct}
-        min={SCENARIO_BOUNDS.stocksPct.min}
-        max={SCENARIO_BOUNDS.stocksPct.max}
-        step={5}
-        hint={`Bonds: ${100 - scenario.stocksPct}%`}
-        onChange={(stocksPct) => onUpdate({ stocksPct })}
-      />
-
-      <NumberField
-        id="lump-sum"
-        label="Initial Lump Sum (EUR)"
-        value={scenario.lumpSumEur}
-        min={SCENARIO_BOUNDS.lumpSumEur.min}
-        max={SCENARIO_BOUNDS.lumpSumEur.max}
-        step={10000}
-        onChange={(lumpSumEur) => onUpdate({ lumpSumEur })}
-      />
-
-      <NumberField
-        id="monthly-contribution"
-        label="Monthly Contribution (EUR)"
-        value={scenario.monthlyContributionEur}
-        min={SCENARIO_BOUNDS.monthlyContributionEur.min}
-        max={SCENARIO_BOUNDS.monthlyContributionEur.max}
-        step={100}
-        onChange={(monthlyContributionEur) => onUpdate({ monthlyContributionEur })}
-      />
-
-      <NumberField
-        id="horizon-years"
-        label="Time Horizon (Years)"
-        value={scenario.horizonYears}
-        min={SCENARIO_BOUNDS.horizonYears.min}
-        max={SCENARIO_BOUNDS.horizonYears.max}
-        step={1}
-        onChange={(horizonYears) => onUpdate({ horizonYears })}
-      />
-
-      <SelectField
-        id="rebalance-schedule"
-        label="Rebalancing"
-        value={scenario.rebalanceSchedule}
-        options={REBALANCE_OPTIONS}
-        onChange={(rebalanceSchedule) => onUpdate({ rebalanceSchedule })}
-      />
-
-      <SelectField
-        id="return-model"
-        label="Return Model"
-        value={scenario.returnModel}
-        options={RETURN_MODEL_OPTIONS}
-        onChange={(returnModel) => onUpdate({ returnModel })}
-      />
-
-      <SelectField
-        id="inflation-model"
-        label="Inflation Model"
-        value={scenario.inflationModel}
-        options={INFLATION_MODEL_OPTIONS}
-        onChange={(inflationModel) => onUpdate({ inflationModel })}
-      />
-
-      <NumberField
-        id="inflation-volatility"
-        label="Inflation Volatility (%)"
-        value={scenario.inflationVolatilityPct}
-        min={SCENARIO_BOUNDS.inflationVolatilityPct.min}
-        max={SCENARIO_BOUNDS.inflationVolatilityPct.max}
-        step={0.5}
-        decimals={1}
-        disabled={scenario.inflationModel === 'constant'}
-        onChange={(inflationVolatilityPct) => onUpdate({ inflationVolatilityPct })}
-      />
-
-      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
-        <input
-          id="index-inflation"
-          type="checkbox"
-          checked={scenario.indexContributionsToInflation}
-          onChange={(event) =>
-            onUpdate({ indexContributionsToInflation: event.target.checked })
-          }
-          className="h-4 w-4 rounded border-slate-300"
+    <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        Portfolio &amp; Contributions
+      </legend>
+      <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <NumberField
+          id="stocks-pct"
+          label="Target Allocation (Stocks %)"
+          value={scenario.stocksPct}
+          min={SCENARIO_BOUNDS.stocksPct.min}
+          max={SCENARIO_BOUNDS.stocksPct.max}
+          step={5}
+          hint={`Bonds: ${100 - scenario.stocksPct}%`}
+          onChange={(stocksPct) => onUpdate({ stocksPct })}
         />
-        <label htmlFor="index-inflation" className="text-sm text-slate-700">
-          Index Contributions to Inflation
-        </label>
+
+        <NumberField
+          id="lump-sum"
+          label="Initial Lump Sum (EUR)"
+          value={scenario.lumpSumEur}
+          min={SCENARIO_BOUNDS.lumpSumEur.min}
+          max={SCENARIO_BOUNDS.lumpSumEur.max}
+          step={10000}
+          onChange={(lumpSumEur) => onUpdate({ lumpSumEur })}
+        />
+
+        <NumberField
+          id="monthly-contribution"
+          label="Monthly Contribution (EUR)"
+          value={scenario.monthlyContributionEur}
+          min={SCENARIO_BOUNDS.monthlyContributionEur.min}
+          max={SCENARIO_BOUNDS.monthlyContributionEur.max}
+          step={100}
+          onChange={(monthlyContributionEur) => onUpdate({ monthlyContributionEur })}
+        />
+
+        <NumberField
+          id="horizon-years"
+          label="Time Horizon (Years)"
+          value={scenario.horizonYears}
+          min={SCENARIO_BOUNDS.horizonYears.min}
+          max={SCENARIO_BOUNDS.horizonYears.max}
+          step={1}
+          onChange={(horizonYears) => onUpdate({ horizonYears })}
+        />
+
+        <SelectField
+          id="rebalance-schedule"
+          label="Rebalancing"
+          value={scenario.rebalanceSchedule}
+          options={REBALANCE_OPTIONS}
+          onChange={(rebalanceSchedule) => onUpdate({ rebalanceSchedule })}
+        />
+
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-5">
+          <input
+            id="index-inflation"
+            type="checkbox"
+            checked={scenario.indexContributionsToInflation}
+            onChange={(event) =>
+              onUpdate({ indexContributionsToInflation: event.target.checked })
+            }
+            className="h-4 w-4 rounded border-slate-300 text-blue-600"
+          />
+          <label htmlFor="index-inflation" className="text-sm text-slate-700">
+            Index Contributions to Inflation
+          </label>
+        </div>
       </div>
+    </fieldset>
+  );
+}
+
+function MarketControls({ scenario, onUpdate }: ControlGroupProps) {
+  return (
+    <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        Market &amp; Inflation Assumptions
+      </legend>
+      <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <NumberField
+          id="stocks-return"
+          label="Stocks Expected Return (%)"
+          value={scenario.stocksReturnPct}
+          min={SCENARIO_BOUNDS.stocksReturnPct.min}
+          max={SCENARIO_BOUNDS.stocksReturnPct.max}
+          step={0.5}
+          decimals={1}
+          onChange={(stocksReturnPct) => onUpdate({ stocksReturnPct })}
+        />
+
+        <NumberField
+          id="stocks-volatility"
+          label="Stocks Volatility (%)"
+          value={scenario.stocksVolatilityPct}
+          min={SCENARIO_BOUNDS.stocksVolatilityPct.min}
+          max={SCENARIO_BOUNDS.stocksVolatilityPct.max}
+          step={0.5}
+          decimals={1}
+          onChange={(stocksVolatilityPct) => onUpdate({ stocksVolatilityPct })}
+        />
+
+        <NumberField
+          id="asset-correlation"
+          label="Asset Correlation"
+          value={scenario.assetCorrelation}
+          min={SCENARIO_BOUNDS.assetCorrelation.min}
+          max={SCENARIO_BOUNDS.assetCorrelation.max}
+          step={0.05}
+          decimals={2}
+          onChange={(assetCorrelation) => onUpdate({ assetCorrelation })}
+        />
+
+        <NumberField
+          id="bonds-return"
+          label="Bonds Expected Return (%)"
+          value={scenario.bondsReturnPct}
+          min={SCENARIO_BOUNDS.bondsReturnPct.min}
+          max={SCENARIO_BOUNDS.bondsReturnPct.max}
+          step={0.5}
+          decimals={1}
+          onChange={(bondsReturnPct) => onUpdate({ bondsReturnPct })}
+        />
+
+        <NumberField
+          id="bonds-volatility"
+          label="Bonds Volatility (%)"
+          value={scenario.bondsVolatilityPct}
+          min={SCENARIO_BOUNDS.bondsVolatilityPct.min}
+          max={SCENARIO_BOUNDS.bondsVolatilityPct.max}
+          step={0.5}
+          decimals={1}
+          onChange={(bondsVolatilityPct) => onUpdate({ bondsVolatilityPct })}
+        />
+
+        <SelectField
+          id="return-model"
+          label="Return Model"
+          value={scenario.returnModel}
+          options={RETURN_MODEL_OPTIONS}
+          onChange={(returnModel) => onUpdate({ returnModel })}
+        />
+
+        <NumberField
+          id="inflation-rate"
+          label="Inflation Rate (%)"
+          value={scenario.inflationRatePct}
+          min={SCENARIO_BOUNDS.inflationRatePct.min}
+          max={SCENARIO_BOUNDS.inflationRatePct.max}
+          step={0.5}
+          decimals={1}
+          onChange={(inflationRatePct) => onUpdate({ inflationRatePct })}
+        />
+
+        <SelectField
+          id="inflation-model"
+          label="Inflation Model"
+          value={scenario.inflationModel}
+          options={INFLATION_MODEL_OPTIONS}
+          onChange={(inflationModel) => onUpdate({ inflationModel })}
+        />
+
+        <NumberField
+          id="inflation-volatility"
+          label="Inflation Volatility (%)"
+          value={scenario.inflationVolatilityPct}
+          min={SCENARIO_BOUNDS.inflationVolatilityPct.min}
+          max={SCENARIO_BOUNDS.inflationVolatilityPct.max}
+          step={0.5}
+          decimals={1}
+          disabled={scenario.inflationModel === 'constant'}
+          onChange={(inflationVolatilityPct) => onUpdate({ inflationVolatilityPct })}
+        />
+      </div>
+    </fieldset>
+  );
+}
+
+interface TaxScaleControlsProps extends ControlGroupProps {
+  readonly onReset: () => void;
+}
+
+function TaxScaleControls({ scenario, onUpdate, onReset }: TaxScaleControlsProps) {
+  return (
+    <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        Italian Tax &amp; Simulation
+      </legend>
+      <div className="mt-2 grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
+        <SelectField
+          id="bonds-tax-regime"
+          label="Bonds Tax Regime"
+          value={scenario.bondsTaxProfile}
+          options={BONDS_TAX_OPTIONS}
+          hint="Stocks UCITS ETF: 26% (no loss offset)"
+          onChange={(bondsTaxProfile) => onUpdate({ bondsTaxProfile })}
+        />
+
+        <NumberField
+          id="simulation-paths"
+          label="Simulation Paths"
+          value={scenario.numPaths}
+          min={SCENARIO_BOUNDS.numPaths.min}
+          max={SCENARIO_BOUNDS.numPaths.max}
+          step={1000}
+          hint="5.000–25.000 Monte Carlo paths"
+          onChange={(numPaths) => onUpdate({ numPaths })}
+        />
+
+        <div className="flex sm:justify-end">
+          <button
+            type="button"
+            onClick={onReset}
+            className="rounded border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Reset Defaults
+          </button>
+        </div>
+      </div>
+    </fieldset>
+  );
+}
+
+interface ScenarioControlsProps {
+  readonly scenario: TracerScenario;
+  readonly onUpdate: (patch: Partial<TracerScenario>) => void;
+  readonly onReset: () => void;
+}
+
+function ScenarioControls({ scenario, onUpdate, onReset }: ScenarioControlsProps) {
+  return (
+    <section className="mb-6 space-y-4">
+      <PortfolioControls scenario={scenario} onUpdate={onUpdate} />
+      <MarketControls scenario={scenario} onUpdate={onUpdate} />
+      <TaxScaleControls scenario={scenario} onUpdate={onUpdate} onReset={onReset} />
     </section>
   );
 }
@@ -212,6 +369,7 @@ interface SelectFieldProps<T extends string> {
   readonly label: string;
   readonly value: T;
   readonly options: readonly SelectOption<T>[];
+  readonly hint?: string;
   readonly onChange: (nextValue: T) => void;
 }
 
@@ -220,6 +378,7 @@ function SelectField<T extends string>({
   label,
   value,
   options,
+  hint,
   onChange,
 }: SelectFieldProps<T>) {
   return (
@@ -239,6 +398,7 @@ function SelectField<T extends string>({
           </option>
         ))}
       </select>
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }
@@ -294,6 +454,18 @@ function NumberField({
   );
 }
 
+const STATUS_BADGE_STYLES: Readonly<Record<SimulationStatus, string>> = {
+  running: 'bg-amber-50 text-amber-800 border-amber-200',
+  ready: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  error: 'bg-red-50 text-red-800 border-red-200',
+};
+
+const STATUS_BADGE_LABELS: Readonly<Record<SimulationStatus, string>> = {
+  running: 'Simulating…',
+  ready: 'Ready',
+  error: 'Error',
+};
+
 interface MetricCardProps {
   readonly label: string;
   readonly value: string;
@@ -308,7 +480,7 @@ function MetricCard({ label, value, testId, size = 'md' }: MetricCardProps) {
       : 'mt-1 text-lg font-semibold text-slate-900';
 
   return (
-    <div className="rounded border border-slate-200 p-4">
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
       <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
       <p data-testid={testId} className={valueClass}>
         {value}
@@ -415,10 +587,26 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
   );
 
   return (
-    <div className="rounded border border-slate-200 p-4">
-      <h2 className="mb-3 text-sm font-medium text-slate-700">
-        Real Wealth — Median (50th), 90% (5th–95th) &amp; 95% (2.5th–97.5th) Percentile Bands
-      </h2>
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium text-slate-700">
+          Real Wealth — Median (50th), 90% (5th–95th) &amp; 95% (2.5th–97.5th) Percentile Bands
+        </h2>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 bg-blue-700" />
+            Median
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-3 rounded-xs bg-blue-300/70" />
+            90% Band
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-3 rounded-xs bg-blue-100" />
+            95% Band
+          </span>
+        </div>
+      </div>
       <div className="h-80 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
@@ -481,6 +669,47 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
   );
 }
 
+interface SimulationResultsProps {
+  readonly status: SimulationStatus;
+  readonly result: SimulationResult | null;
+  readonly error: string | null;
+}
+
+function SimulationResults({ status, result, error }: SimulationResultsProps) {
+  return (
+    <section
+      data-sim-state={status}
+      aria-live="polite"
+      className={status === 'running' ? 'opacity-65 transition-opacity' : 'transition-opacity'}
+    >
+      {error && (
+        <p role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          {error}
+        </p>
+      )}
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <MetricCard
+          label="Terminal Median Real Wealth (Net Liquidatable)"
+          value={result ? formatEur(result.terminalRealMedian) : '—'}
+          testId="terminal-real-median"
+          size="lg"
+        />
+        <MetricCard
+          label="Terminal Median Nominal Wealth (Net Liquidatable)"
+          value={result ? formatEur(result.terminalNominalMedian) : '—'}
+          testId="terminal-nominal-median"
+          size="lg"
+        />
+      </div>
+
+      <AnalyticsPanel analytics={result?.analytics ?? null} />
+
+      <WealthChart yearlySeries={result?.yearlySeries ?? []} />
+    </section>
+  );
+}
+
 export function App() {
   const [scenario, setScenario] = useState<TracerScenario>(() =>
     parseScenarioFromSearch(window.location.search),
@@ -496,45 +725,32 @@ export function App() {
   const { status, result, error } = useSimulation(scenario);
 
   return (
-    <main className="mx-auto max-w-5xl p-6 font-sans text-slate-900">
-      <header className="mb-6 border-b border-slate-200 pb-4">
-        <h1 className="text-2xl font-semibold">Family Finance Planner</h1>
-        <p className="text-sm text-slate-600">
-          {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · {describeInflationModel(scenario)} · 500 paths
-        </p>
-      </header>
-
-      <ScenarioControls
-        scenario={scenario}
-        onUpdate={(patch) => setScenario((prev) => ({ ...prev, ...patch }))}
-      />
-
-      <section data-sim-state={status} aria-live="polite">
-        {error && (
-          <p role="alert" className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-            {error}
+    <div className="min-h-screen bg-slate-50/70">
+      <main className="mx-auto max-w-6xl p-6 font-sans text-slate-900">
+        <header className="mb-6 border-b border-slate-200 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Family Finance Planner
+            </h1>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_STYLES[status]}`}
+            >
+              {STATUS_BADGE_LABELS[status]}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · {describeInflationModel(scenario)} · {BONDS_TAX_SUMMARY[scenario.bondsTaxProfile]} · {formatInteger(scenario.numPaths)} paths
           </p>
-        )}
+        </header>
 
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <MetricCard
-            label="Terminal Median Real Wealth (Net Liquidatable)"
-            value={result ? formatEur(result.terminalRealMedian) : '—'}
-            testId="terminal-real-median"
-            size="lg"
-          />
-          <MetricCard
-            label="Terminal Median Nominal Wealth (Net Liquidatable)"
-            value={result ? formatEur(result.terminalNominalMedian) : '—'}
-            testId="terminal-nominal-median"
-            size="lg"
-          />
-        </div>
+        <ScenarioControls
+          scenario={scenario}
+          onUpdate={(patch) => setScenario((prev) => ({ ...prev, ...patch }))}
+          onReset={() => setScenario(DEFAULT_TRACER_SCENARIO)}
+        />
 
-        <AnalyticsPanel analytics={result?.analytics ?? null} />
-
-        <WealthChart yearlySeries={result?.yearlySeries ?? []} />
-      </section>
-    </main>
+        <SimulationResults status={status} result={result} error={error} />
+      </main>
+    </div>
   );
 }

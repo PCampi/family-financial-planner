@@ -38,6 +38,11 @@ const compactNumberFormatter = new Intl.NumberFormat(EUR_LOCALE, {
   maximumFractionDigits: 2,
 });
 
+const integerFormatter = new Intl.NumberFormat(EUR_LOCALE, {
+  maximumFractionDigits: 0,
+  useGrouping: true,
+});
+
 export function formatEur(value: number): string {
   return eurFormatter.format(value);
 }
@@ -70,4 +75,8 @@ export function formatPortfolioVariance(variance: number): string {
 
 export function formatTerminalWealthVariance(varianceEurSq: number): string {
   return `${compactNumberFormatter.format(varianceEurSq)} €²`;
+}
+
+export function formatInteger(value: number): string {
+  return integerFormatter.format(value);
 }

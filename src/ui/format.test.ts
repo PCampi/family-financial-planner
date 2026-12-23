@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatAxisEur,
   formatEur,
+  formatInteger,
   formatPercent,
   formatPortfolioVariance,
   formatRecoveryYears,
@@ -69,5 +70,7 @@ describe('Italian EUR currency and analytics formatting', () => {
 
     expect(formatPortfolioVariance(0.0096)).toBe('0,0096');
     expect(normalizeSpaces(formatTerminalWealthVariance(4_200_000_000))).toBe('4,2 Mld €²');
+    expect(formatInteger(5_000)).toBe('5.000');
+    expect(formatInteger(25_000)).toBe('25.000');
   });
 });
