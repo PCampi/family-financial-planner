@@ -1,6 +1,6 @@
 # Family Finance Planner — Agent Guide
 
-Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio under simplified Italian UCITS ETF tax rules (`TypeScript`, `Vite`, `React`, `Tailwind CSS`, `Recharts`, `Vitest`).
+Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio under simplified Italian UCITS ETF tax rules (`TypeScript`, `Vite`, `React`, `Tailwind CSS`, `Recharts`, `Vitest`, `Playwright`).
 
 ## Read Before Acting
 
@@ -13,12 +13,20 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 - `src/domain/` — Pure, framework-free TypeScript with zero runtime dependencies (seeded PRNG, return and inflation models, Italian ETF tax and rebalancing ledger, drawdown/recovery/IRR analytics). Verified with Vitest unit tests.
 - `src/worker/` — Browser Web Worker running `src/domain/` simulations off the main thread.
 - `src/ui/` — Declarative React + Tailwind CSS + Recharts views, URL query-parameter scenario state (with `localStorage` fallback), and debounced worker dispatch. Prefer minimal, declarative Recharts JSX over imperative chart plumbing.
+- `e2e/` — Playwright (Chromium) end-to-end tests running against the production build (`vite preview`), verifying real Web Worker execution, Recharts rendering, URL/`localStorage` persistence, and independent economic invariants via accessible labels and minimal `data-sim-state` / `data-testid` readouts.
 
 ## Engineering Standards
 
 - **Functional style**: Prefer pure functions, plain immutable data types, and function composition over classes and mutable object-oriented state.
 - **Test-gated delivery**: Every production code change requires automated tests (unit, integration, or end-to-end) verifying observable behaviour and domain invariants against independently derived expectations — avoid tautological tests that mirror implementation logic.
 - **Type-check gate**: TypeScript type checking must pass with zero errors before shipping any change.
+
+## Verification Commands
+
+- `npm run typecheck` — TypeScript check (`tsc --noEmit`).
+- `npm test` — Vitest unit and integration suite (`src/domain/`, worker/state contracts).
+- `npm run test:e2e` — Playwright Chromium E2E suite against the built app (`vite preview`).
+- `npm run check` — Full pre-ship gate (`typecheck`, `test`, and `test:e2e`).
 
 ## Domain & Math Invariants
 
