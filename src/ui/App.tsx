@@ -100,7 +100,7 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
           <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
             <XAxis dataKey="year" tickFormatter={(year) => `Y${year}`} />
-            <YAxis tickFormatter={formatAxisEur} width={72} />
+            <YAxis tickFormatter={formatAxisEur} width={84} />
             <Tooltip formatter={formatTooltipEntry} />
             <Area
               type="monotone"

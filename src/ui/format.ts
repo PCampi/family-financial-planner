@@ -1,10 +1,12 @@
-const eurFormatter = new Intl.NumberFormat('en-IE', {
+const EUR_LOCALE = 'it-IT';
+
+const eurFormatter = new Intl.NumberFormat(EUR_LOCALE, {
   style: 'currency',
   currency: 'EUR',
   maximumFractionDigits: 0,
 });
 
-const compactEurFormatter = new Intl.NumberFormat('en-IE', {
+const compactEurFormatter = new Intl.NumberFormat(EUR_LOCALE, {
   style: 'currency',
   currency: 'EUR',
   notation: 'compact',

@@ -114,7 +114,7 @@ test.describe('Tracer bullet end-to-end flow', () => {
       const yTicks = await yTickLocator.allTextContents();
       expect(yTicks.length).toBeGreaterThanOrEqual(3);
       expect(new Set(yTicks).size).toBe(yTicks.length);
-      expect(yTicks[0]).toBe('€0');
+      expect(yTicks[0]?.replace(/\s+/g, ' ')).toBe('0 €');
     }
   });
 });
