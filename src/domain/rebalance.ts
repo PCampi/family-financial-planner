@@ -14,6 +14,8 @@ export interface RebalanceResult extends HoldingsPair {
 export function shouldRebalanceAtMonth(
   schedule: RebalanceSchedule,
   monthIndex: number,
+  isPeriodStart = false,
+  rebalanceOnPeriodChange = false,
 ): boolean {
   if (monthIndex === 0) {
     return false;
@@ -24,7 +26,7 @@ export function shouldRebalanceAtMonth(
   if (schedule === 'annual') {
     return monthIndex % 12 === 0;
   }
-  return false;
+  return isPeriodStart && rebalanceOnPeriodChange;
 }
 
 export function routeCashFlowFirstDeposit(

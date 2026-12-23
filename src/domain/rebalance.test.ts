@@ -163,5 +163,14 @@ describe('Cash-Flow-First Rebalancing primitives', () => {
         );
       }
     });
+
+    it('triggers one-time Period-Boundary Rebalance under buy-and-hold only when enabled and month > 0', () => {
+      expect(shouldRebalanceAtMonth('buy-and-hold', 0, true, true)).toBe(false);
+      expect(shouldRebalanceAtMonth('buy-and-hold', 12, true, true)).toBe(true);
+      expect(shouldRebalanceAtMonth('buy-and-hold', 12, true, false)).toBe(false);
+      expect(shouldRebalanceAtMonth('buy-and-hold', 12, false, true)).toBe(false);
+      expect(shouldRebalanceAtMonth('annual', 12, true, false)).toBe(true);
+      expect(shouldRebalanceAtMonth('monthly', 12, true, false)).toBe(true);
+    });
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   aggregateRecoveryMetrics,
+  calculateAnnualizedLogReturnVariance,
   calculateDrawdownMetrics,
   calculatePopulationVariance,
-  calculatePortfolioVariance,
   calculateRealIrr,
   percentile,
 } from './analytics';
@@ -140,12 +140,19 @@ describe('Domain analytics primitives', () => {
   });
 
   describe('Portfolio Variance and Terminal Wealth Variance', () => {
-    it('computes analytical two-asset Portfolio Variance and population variance', () => {
-      // wS = 0.6, wB = 0.4, sigmaS = 0.2, sigmaB = 0.1, rho = 0.5
-      // 0.36*0.04 + 0.16*0.01 + 2*0.6*0.4*0.5*0.2*0.1 = 0.0144 + 0.0016 + 0.0048 = 0.0208
-      expect(calculatePortfolioVariance(0.6, 0.2, 0.1, 0.5)).toBeCloseTo(0.0208, 10);
-      // Equal volatility with correlation -1 cancels variance completely
-      expect(calculatePortfolioVariance(0.5, 0.2, 0.2, -1)).toBeCloseTo(0, 10);
+    it('computes simulated annualised log-return Portfolio Variance and population variance', () => {
+      // Cumulative log-returns [-0.2, 0.2] over 1 year => 0.04; over 2 years => 0.02
+      expect(
+        calculateAnnualizedLogReturnVariance(Float64Array.from([-0.2, 0.2]), 1),
+      ).toBeCloseTo(0.04, 10);
+      expect(
+        calculateAnnualizedLogReturnVariance(Float64Array.from([-0.2, 0.2]), 2),
+      ).toBeCloseTo(0.02, 10);
+      // Identical log-returns across paths => zero variance
+      expect(calculateAnnualizedLogReturnVariance(Float64Array.from([0.5, 0.5, 0.5]), 5)).toBe(0);
+      // Empty or non-positive horizon => 0
+      expect(calculateAnnualizedLogReturnVariance(new Float64Array(0), 10)).toBe(0);
+      expect(calculateAnnualizedLogReturnVariance(Float64Array.from([0.1, 0.3]), 0)).toBe(0);
 
       // Textbook variance of [2, 4, 4, 4, 5, 5, 7, 9] = 4.0
       expect(calculatePopulationVariance(Float64Array.from([2, 4, 4, 4, 5, 5, 7, 9]))).toBeCloseTo(

@@ -1,8 +1,8 @@
 import {
   aggregateRecoveryMetrics,
+  calculateAnnualizedLogReturnVariance,
   calculateDrawdownMetrics,
   calculatePopulationVariance,
-  calculatePortfolioVariance,
   calculateRealIrr,
   percentile,
   type PathDrawdownMetrics,
@@ -19,6 +19,7 @@ import {
   shouldRebalanceAtMonth,
 } from './rebalance';
 import { sampleAssetShocks } from './returns';
+import { buildYearlyTargets, type YearlyTargetLookup } from './schedule';
 import {
   calculatePortfolioNetLiquidatableWealth,
   createHolding,
@@ -28,6 +29,7 @@ import type {
   SimulationAnalytics,
   SimulationInput,
   SimulationResult,
+  YearlyAllocationPoint,
   YearlyPercentilePoint,
 } from './types';
 
@@ -42,6 +44,7 @@ interface MonthlyGbmParams {
 interface PathModelConstants {
   readonly initialStocksHolding: UcitsEtfHolding;
   readonly initialBondsHolding: UcitsEtfHolding;
+  readonly targets: YearlyTargetLookup;
   readonly stocksGbm: MonthlyGbmParams;
   readonly bondsGbm: MonthlyGbmParams;
   readonly corrComplement: number;
@@ -51,9 +54,12 @@ interface PathModelConstants {
 interface SimulatedBatch {
   readonly nominalByYear: readonly Float64Array[];
   readonly realByYear: readonly Float64Array[];
+  readonly stocksWeightByYear: readonly Float64Array[];
+  readonly targets: YearlyTargetLookup;
   readonly realIrrs: Float64Array;
   readonly realTwrCagrs: Float64Array;
   readonly nominalTwrCagrs: Float64Array;
+  readonly nominalLogTwrs: Float64Array;
   readonly drawdowns: readonly PathDrawdownMetrics[];
 }
 
@@ -69,18 +75,21 @@ function computeMonthlyGbmParams(
 }
 
 function createPathConstants(input: SimulationInput): PathModelConstants {
+  const targets = buildYearlyTargets(input.allocationSchedule, input.timeHorizonYears);
+  const initialTargetStocksWeight = targets.targetStocksByYear[0]!;
   const { stocksHolding: initialStocksHolding, bondsHolding: initialBondsHolding } =
     routeCashFlowFirstDeposit(
       createHolding(input.stocksTaxRate),
       createHolding(input.bondsTaxRate),
       input.initialLumpSumEur,
-      input.targetStocksWeight,
+      initialTargetStocksWeight,
       1,
       1,
     );
   return {
     initialStocksHolding,
     initialBondsHolding,
+    targets,
     stocksGbm: computeMonthlyGbmParams(input.stocksExpectedReturn, input.stocksVolatility),
     bondsGbm: computeMonthlyGbmParams(input.bondsExpectedReturn, input.bondsVolatility),
     corrComplement: Math.sqrt(1 - input.assetCorrelation * input.assetCorrelation),
@@ -92,6 +101,18 @@ function createPathConstants(input: SimulationInput): PathModelConstants {
   };
 }
 
+function computeRealisedStocksWeight(
+  stocksHolding: UcitsEtfHolding,
+  stocksPrice: number,
+  bondsHolding: UcitsEtfHolding,
+  bondsPrice: number,
+  fallbackTargetWeight: number,
+): number {
+  const stocksValue = stocksHolding.units * stocksPrice;
+  const totalGross = stocksValue + bondsHolding.units * bondsPrice;
+  return totalGross > 0 ? stocksValue / totalGross : fallbackTargetWeight;
+}
+
 function simulateSinglePath(
   input: SimulationInput,
   constants: PathModelConstants,
@@ -99,12 +120,14 @@ function simulateSinglePath(
   pathIndex: number,
   nominalByYear: readonly Float64Array[],
   realByYear: readonly Float64Array[],
+  stocksWeightByYear: readonly Float64Array[],
   realMonthlyOutflows: Float64Array,
   realTwrSeries: Float64Array,
 ): {
   readonly realIrr: number;
   readonly realTwrCagr: number;
   readonly nominalTwrCagr: number;
+  readonly nominalLogTwr: number;
   readonly drawdown: PathDrawdownMetrics;
 } {
   let stocksHolding = constants.initialStocksHolding;
@@ -121,6 +144,9 @@ function simulateSinglePath(
   realTwrSeries[0] = 1;
 
   for (let yearIndex = 0; yearIndex < input.timeHorizonYears; yearIndex += 1) {
+    const targetStocksWeight = constants.targets.targetStocksByYear[yearIndex]!;
+    const isBoundaryYear = constants.targets.isBoundaryByYear[yearIndex] === 1;
+
     for (let month = 0; month < MONTHS_PER_YEAR; month += 1) {
       const monthIndex = yearIndex * MONTHS_PER_YEAR + month;
       const depositEur = input.indexContributionsToInflation
@@ -132,7 +158,7 @@ function simulateSinglePath(
         stocksHolding,
         bondsHolding,
         depositEur,
-        input.targetStocksWeight,
+        targetStocksWeight,
         stocksPrice,
         bondsPrice,
       );
@@ -140,11 +166,19 @@ function simulateSinglePath(
       bondsHolding = afterDeposit.bondsHolding;
 
       const startGross = stocksHolding.units * stocksPrice + bondsHolding.units * bondsPrice;
-      if (shouldRebalanceAtMonth(input.rebalanceSchedule, monthIndex)) {
+      const isPeriodStart = isBoundaryYear && month === 0;
+      if (
+        shouldRebalanceAtMonth(
+          input.rebalanceSchedule,
+          monthIndex,
+          isPeriodStart,
+          input.rebalanceOnPeriodChange,
+        )
+      ) {
         const rebalanced = rebalanceHoldings(
           stocksHolding,
           bondsHolding,
-          input.targetStocksWeight,
+          targetStocksWeight,
           stocksPrice,
           bondsPrice,
         );
@@ -181,6 +215,13 @@ function simulateSinglePath(
     );
     nominalByYear[yearIndex]![pathIndex] = nominalNet;
     realByYear[yearIndex]![pathIndex] = nominalNet / cpi;
+    stocksWeightByYear[yearIndex]![pathIndex] = computeRealisedStocksWeight(
+      stocksHolding,
+      stocksPrice,
+      bondsHolding,
+      bondsPrice,
+      targetStocksWeight,
+    );
   }
 
   const terminalReal = realByYear[input.timeHorizonYears - 1]![pathIndex]!;
@@ -188,24 +229,25 @@ function simulateSinglePath(
     realIrr: calculateRealIrr(realMonthlyOutflows, terminalReal),
     realTwrCagr: realTwr ** (1 / input.timeHorizonYears) - 1,
     nominalTwrCagr: nominalTwr ** (1 / input.timeHorizonYears) - 1,
+    nominalLogTwr: Math.log(nominalTwr),
     drawdown: calculateDrawdownMetrics(realTwrSeries),
   };
+}
+
+function createYearlyMatrix(timeHorizonYears: number, numPaths: number): readonly Float64Array[] {
+  return Array.from({ length: timeHorizonYears }, () => new Float64Array(numPaths));
 }
 
 function simulatePaths(input: SimulationInput, prng: SeededPrng): SimulatedBatch {
   const constants = createPathConstants(input);
   const totalMonths = input.timeHorizonYears * MONTHS_PER_YEAR;
-  const nominalByYear = Array.from(
-    { length: input.timeHorizonYears },
-    () => new Float64Array(input.numPaths),
-  );
-  const realByYear = Array.from(
-    { length: input.timeHorizonYears },
-    () => new Float64Array(input.numPaths),
-  );
+  const nominalByYear = createYearlyMatrix(input.timeHorizonYears, input.numPaths);
+  const realByYear = createYearlyMatrix(input.timeHorizonYears, input.numPaths);
+  const stocksWeightByYear = createYearlyMatrix(input.timeHorizonYears, input.numPaths);
   const realIrrs = new Float64Array(input.numPaths);
   const realTwrCagrs = new Float64Array(input.numPaths);
   const nominalTwrCagrs = new Float64Array(input.numPaths);
+  const nominalLogTwrs = new Float64Array(input.numPaths);
   const drawdowns: PathDrawdownMetrics[] = new Array(input.numPaths);
 
   const realMonthlyOutflows = new Float64Array(totalMonths);
@@ -219,16 +261,28 @@ function simulatePaths(input: SimulationInput, prng: SeededPrng): SimulatedBatch
       pathIndex,
       nominalByYear,
       realByYear,
+      stocksWeightByYear,
       realMonthlyOutflows,
       realTwrSeries,
     );
     realIrrs[pathIndex] = pathResult.realIrr;
     realTwrCagrs[pathIndex] = pathResult.realTwrCagr;
     nominalTwrCagrs[pathIndex] = pathResult.nominalTwrCagr;
+    nominalLogTwrs[pathIndex] = pathResult.nominalLogTwr;
     drawdowns[pathIndex] = pathResult.drawdown;
   }
 
-  return { nominalByYear, realByYear, realIrrs, realTwrCagrs, nominalTwrCagrs, drawdowns };
+  return {
+    nominalByYear,
+    realByYear,
+    stocksWeightByYear,
+    targets: constants.targets,
+    realIrrs,
+    realTwrCagrs,
+    nominalTwrCagrs,
+    nominalLogTwrs,
+    drawdowns,
+  };
 }
 
 function aggregateYearlySeries(
@@ -265,6 +319,31 @@ function aggregateYearlySeries(
   return series;
 }
 
+function aggregateYearlyAllocation(simulated: SimulatedBatch): readonly YearlyAllocationPoint[] {
+  const initialTarget = simulated.targets.targetStocksByYear[0]!;
+  const series: YearlyAllocationPoint[] = [
+    {
+      year: 0,
+      realisedStocksWeight: initialTarget,
+      realisedBondsWeight: 1 - initialTarget,
+      targetStocksWeight: initialTarget,
+    },
+  ];
+
+  for (let yearIndex = 0; yearIndex < simulated.stocksWeightByYear.length; yearIndex += 1) {
+    const sortedWeights = simulated.stocksWeightByYear[yearIndex]!.slice().sort();
+    const realisedStocksWeight = percentile(sortedWeights, 0.5);
+    series.push({
+      year: yearIndex + 1,
+      realisedStocksWeight,
+      realisedBondsWeight: 1 - realisedStocksWeight,
+      targetStocksWeight: simulated.targets.targetStocksByYear[yearIndex]!,
+    });
+  }
+
+  return series;
+}
+
 function aggregateAnalytics(
   input: SimulationInput,
   simulated: SimulatedBatch,
@@ -279,11 +358,9 @@ function aggregateAnalytics(
     realIrrMedian: percentile(sortedIrrs, 0.5),
     realTwrCagrMedian: percentile(sortedRealTwrs, 0.5),
     nominalTwrCagrMedian: percentile(sortedNominalTwrs, 0.5),
-    portfolioVariance: calculatePortfolioVariance(
-      input.targetStocksWeight,
-      input.stocksVolatility,
-      input.bondsVolatility,
-      input.assetCorrelation,
+    portfolioVariance: calculateAnnualizedLogReturnVariance(
+      simulated.nominalLogTwrs,
+      input.timeHorizonYears,
     ),
     terminalWealthVariance: calculatePopulationVariance(terminalRealPaths),
     maxDrawdownMedian: recovery.maxDrawdownMedian,
@@ -299,10 +376,12 @@ export function runSimulation(
 ): SimulationResult {
   const simulated = simulatePaths(input, prng);
   const yearlySeries = aggregateYearlySeries(input.initialLumpSumEur, simulated);
+  const yearlyAllocation = aggregateYearlyAllocation(simulated);
   const terminal = yearlySeries[yearlySeries.length - 1]!;
 
   return {
     yearlySeries,
+    yearlyAllocation,
     terminalRealMedian: terminal.realP50,
     terminalNominalMedian: terminal.nominalP50,
     analytics: aggregateAnalytics(input, simulated),

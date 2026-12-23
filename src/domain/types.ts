@@ -1,15 +1,18 @@
 import type { InflationModel } from './inflation';
 import type { RebalanceSchedule } from './rebalance';
 import type { ReturnModel } from './returns';
+import type { AllocationPeriod } from './schedule';
 import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
 
 export type { InflationModel } from './inflation';
 export type { RebalanceSchedule } from './rebalance';
 export type { ReturnModel } from './returns';
+export type { AllocationPeriod } from './schedule';
 export type { BondsTaxProfile } from './tax';
 
 export interface SimulationInput {
-  readonly targetStocksWeight: number;
+  readonly allocationSchedule: readonly AllocationPeriod[];
+  readonly rebalanceOnPeriodChange: boolean;
   readonly initialLumpSumEur: number;
   readonly monthlyContributionEur: number;
   readonly indexContributionsToInflation: boolean;
@@ -52,15 +55,24 @@ export interface SimulationAnalytics {
   readonly unrecoveredPathsPct: number;
 }
 
+export interface YearlyAllocationPoint {
+  readonly year: number;
+  readonly realisedStocksWeight: number;
+  readonly realisedBondsWeight: number;
+  readonly targetStocksWeight: number;
+}
+
 export interface SimulationResult {
   readonly yearlySeries: readonly YearlyPercentilePoint[];
+  readonly yearlyAllocation: readonly YearlyAllocationPoint[];
   readonly terminalRealMedian: number;
   readonly terminalNominalMedian: number;
   readonly analytics: SimulationAnalytics;
 }
 
 export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
-  targetStocksWeight: 0.6,
+  allocationSchedule: [{ endYear: 20, targetStocksWeight: 0.6 }],
+  rebalanceOnPeriodChange: true,
   initialLumpSumEur: 100_000,
   monthlyContributionEur: 0,
   indexContributionsToInflation: false,

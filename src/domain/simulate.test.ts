@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SIMULATION_INPUT, type SimulationInput } from './types';
+import { DEFAULT_SIMULATION_INPUT, type AllocationPeriod, type SimulationInput } from './types';
 import { runSimulation } from './simulate';
+
+function singlePeriod(endYear: number, targetStocksWeight: number): readonly AllocationPeriod[] {
+  return [{ endYear, targetStocksWeight }];
+}
 
 describe('Deterministic GBM Monte Carlo simulator', () => {
   it('produces bit-identical results for identical inputs and seeds, and diverges for different seeds', () => {
@@ -24,12 +28,19 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       realP97_5: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
       nominalP50: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
     });
+    expect(first.yearlyAllocation).toHaveLength(DEFAULT_SIMULATION_INPUT.timeHorizonYears + 1);
+    expect(first.yearlyAllocation[0]).toEqual({
+      year: 0,
+      realisedStocksWeight: 0.6,
+      realisedBondsWeight: 0.4,
+      targetStocksWeight: 0.6,
+    });
   });
 
   it('matches hand-derived closed-form compounding minus Italian UCITS ETF tax under zero volatility', () => {
     const input: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.6,
+      allocationSchedule: singlePeriod(10, 0.6),
       initialLumpSumEur: 100_000,
       timeHorizonYears: 10,
       numPaths: 50,
@@ -63,8 +74,16 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   });
 
   it('scales linearly with Initial Lump Sum (homogeneity of degree 1)', () => {
-    const base = runSimulation({ ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: 100_000, numPaths: 200 });
-    const doubled = runSimulation({ ...DEFAULT_SIMULATION_INPUT, initialLumpSumEur: 200_000, numPaths: 200 });
+    const base = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 100_000,
+      numPaths: 200,
+    });
+    const doubled = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      initialLumpSumEur: 200_000,
+      numPaths: 200,
+    });
 
     expect(doubled.terminalRealMedian).toBeCloseTo(base.terminalRealMedian * 2, 4);
     expect(doubled.terminalNominalMedian).toBeCloseTo(base.terminalNominalMedian * 2, 4);
@@ -78,7 +97,11 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   });
 
   it('satisfies percentile ordering and Real Wealth < Nominal Wealth under positive inflation', () => {
-    const result = runSimulation({ ...DEFAULT_SIMULATION_INPUT, numPaths: 300, inflationRate: 0.03 });
+    const result = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      numPaths: 300,
+      inflationRate: 0.03,
+    });
 
     for (const point of result.yearlySeries) {
       expect(point.realP2_5).toBeLessThanOrEqual(point.realP5);
@@ -95,6 +118,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   it('handles 100% Stocks and 100% Bonds edge allocations with their respective tax rates', () => {
     const zeroVolBase: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 1),
       initialLumpSumEur: 50_000,
       timeHorizonYears: 5,
       numPaths: 10,
@@ -105,8 +129,14 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       inflationRate: 0,
     };
 
-    const allStocks = runSimulation({ ...zeroVolBase, targetStocksWeight: 1 });
-    const allBonds = runSimulation({ ...zeroVolBase, targetStocksWeight: 0 });
+    const allStocks = runSimulation({
+      ...zeroVolBase,
+      allocationSchedule: singlePeriod(5, 1),
+    });
+    const allBonds = runSimulation({
+      ...zeroVolBase,
+      allocationSchedule: singlePeriod(5, 0),
+    });
 
     // Same gross growth, but Bonds pay 12.5% tax vs Stocks 26% tax
     const gross = 50_000 * 1.08 ** 5;
@@ -119,7 +149,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   it('respects asset correlation in multi-asset shocks', () => {
     const base: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.5,
+      allocationSchedule: singlePeriod(10, 0.5),
       timeHorizonYears: 10,
       numPaths: 400,
       stocksVolatility: 0.2,
@@ -137,10 +167,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   });
 
   it('applies Ito volatility drag (-0.5 * sigma^2) so zero-return volatile median falls below initial capital', () => {
-    // Under GBM with r = 0, sigma = 0.40, T = 10, exact median gross wealth is 100,000 * exp(-0.5 * 0.16 * 10) = 44,932.90
     const result = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 1,
+      allocationSchedule: singlePeriod(10, 1),
       initialLumpSumEur: 100_000,
       timeHorizonYears: 10,
       numPaths: 1_000,
@@ -154,10 +183,6 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   });
 
   it('computes exact interpolated percentiles and correlated Cholesky shocks for an injected PRNG', () => {
-    // 3 paths, 1 year (12 monthly draws per path = 36 total draws)
-    // Path 0: constant z1 = -1, z2 = 0
-    // Path 1: constant z1 = 0,  z2 = 1
-    // Path 2: constant z1 = 1,  z2 = 1
     const shocksByPath: readonly (readonly [number, number])[] = [
       [-1, 0],
       [0, 1],
@@ -175,7 +200,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
 
     const input: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.5,
+      allocationSchedule: singlePeriod(1, 0.5),
       initialLumpSumEur: 200_000,
       timeHorizonYears: 1,
       numPaths: 3,
@@ -183,15 +208,13 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       stocksVolatility: 0.12,
       bondsExpectedReturn: 0,
       bondsVolatility: 0.12,
-      assetCorrelation: 0.6, // sqrt(1 - 0.6^2) = 0.8 exact
+      assetCorrelation: 0.6,
       inflationRate: 0,
     };
 
     const result = runSimulation(input, injectedPrng);
     expect(drawCount).toBe(36);
 
-    // Exact analytical 1-year terminal net wealth for each path (sigma = 0.12, dt = 1/12):
-    // 12 identical monthly steps multiply price by exp(-0.5 * 0.12^2 + 0.12 * sqrt(12) * shock)
     const sigma = 0.12;
     const expectedPathNet = shocksByPath.map(([z1, z2]) => {
       const stocksPrice = Math.exp(-0.5 * sigma * sigma + sigma * Math.sqrt(12) * z1);
@@ -205,10 +228,6 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     const sorted = [...expectedPathNet].sort((a, b) => a - b);
 
-    // Linear interpolation on 3 sorted values (lastIndex = 2):
-    // p5 => pos = 0.10 => sorted[0] + 0.10 * (sorted[1] - sorted[0])
-    // p50 => pos = 1.00 => sorted[1]
-    // p95 => pos = 1.90 => sorted[1] + 0.90 * (sorted[2] - sorted[1])
     const expectedP5 = sorted[0]! + 0.1 * (sorted[1]! - sorted[0]!);
     const expectedP50 = sorted[1]!;
     const expectedP95 = sorted[1]! + 0.9 * (sorted[2]! - sorted[1]!);
@@ -223,7 +242,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   it('matches hand-derived annuity-due compounding and weighted-average PMC tax for pure DCA under zero volatility', () => {
     const input: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.6,
+      allocationSchedule: singlePeriod(2, 0.6),
       initialLumpSumEur: 0,
       monthlyContributionEur: 1_000,
       indexContributionsToInflation: false,
@@ -238,7 +257,6 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
 
     const result = runSimulation(input);
 
-    // Year 0 starts at 0 EUR for pure DCA
     expect(result.yearlySeries[0]).toEqual({
       year: 0,
       realP2_5: 0,
@@ -249,8 +267,6 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       nominalP50: 0,
     });
 
-    // Independent analytical derivation for 24 beginning-of-month deposits of 1,000 EUR
-    // Equal asset returns => zero drift => exact 60/40 deposits every month, taxed at 26% Stocks / 12.5% Bonds
     const months = 24;
     const monthlyFactor = 1.1 ** (1 / 12);
     let stocksGross = 0;
@@ -275,7 +291,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   it('scales monthly deposits by monthly CPI when indexContributionsToInflation is enabled', () => {
     const zeroReturnBase: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.5,
+      allocationSchedule: singlePeriod(3, 0.5),
       initialLumpSumEur: 0,
       monthlyContributionEur: 1_000,
       timeHorizonYears: 3,
@@ -290,8 +306,6 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const fixedDca = runSimulation({ ...zeroReturnBase, indexContributionsToInflation: false });
     const indexedDca = runSimulation({ ...zeroReturnBase, indexContributionsToInflation: true });
 
-    // With r = 0, vol = 0, no capital gains tax is owed; exact nominal sum of indexed deposits is
-    // sum_{m=0..35} 1000 * (1.04)^(m/12)
     const monthlyCpi = 1.04 ** (1 / 12);
     let expectedIndexedNominal = 0;
     for (let m = 0; m < 36; m += 1) {
@@ -308,6 +322,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
   it('scales linearly when both Lump Sum and Monthly Contribution double and returns 0 EUR for all-zero capital', () => {
     const base = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       initialLumpSumEur: 50_000,
       monthlyContributionEur: 500,
       indexContributionsToInflation: true,
@@ -316,6 +331,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     const doubled = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 1_000,
       indexContributionsToInflation: true,
@@ -328,6 +344,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
 
     const empty = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(3, 0.6),
       initialLumpSumEur: 0,
       monthlyContributionEur: 0,
       numPaths: 10,
@@ -338,16 +355,21 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(empty.analytics.realIrrMedian).toBe(0);
     expect(empty.analytics.realTwrCagrMedian).toBe(0);
     expect(empty.analytics.nominalTwrCagrMedian).toBe(0);
+    expect(empty.analytics.portfolioVariance).toBe(0);
     expect(empty.analytics.terminalWealthVariance).toBe(0);
     expect(empty.analytics.maxDrawdownMedian).toBe(0);
     expect(empty.analytics.unrecoveredPathsPct).toBe(0);
+    for (const allocationPoint of empty.yearlyAllocation) {
+      expect(allocationPoint.realisedStocksWeight).toBeCloseTo(0.6, 10);
+      expect(allocationPoint.realisedBondsWeight).toBeCloseTo(0.4, 10);
+      expect(allocationPoint.targetStocksWeight).toBeCloseTo(0.6, 10);
+    }
   });
 
-  it('computes exact Real IRR, TWR, Portfolio Variance, and drawdown/recovery invariants', () => {
-    // 1) Zero-tax, zero-volatility Lump Sum => Real IRR === Real TWR CAGR === (1+r)/(1+i) - 1, 0 drawdown, 0 variance
+  it('computes exact Real IRR, TWR, simulated Portfolio Variance, and drawdown/recovery invariants', () => {
     const zeroTaxPositive = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 1,
+      allocationSchedule: singlePeriod(5, 1),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 0,
       timeHorizonYears: 5,
@@ -361,16 +383,16 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(zeroTaxPositive.analytics.nominalTwrCagrMedian).toBeCloseTo(0.08, 6);
     expect(zeroTaxPositive.analytics.realTwrCagrMedian).toBeCloseTo(expectedRealCagr, 6);
     expect(zeroTaxPositive.analytics.realIrrMedian).toBeCloseTo(expectedRealCagr, 5);
+    expect(zeroTaxPositive.analytics.portfolioVariance).toBeCloseTo(0, 10);
     expect(zeroTaxPositive.analytics.terminalWealthVariance).toBeCloseTo(0, 6);
     expect(zeroTaxPositive.analytics.maxDrawdownMedian).toBe(0);
     expect(zeroTaxPositive.analytics.timeToRecoveryMedianYears).toBe(0);
     expect(zeroTaxPositive.analytics.timeToRecoveryConditionalMeanYears).toBe(0);
     expect(zeroTaxPositive.analytics.unrecoveredPathsPct).toBe(0);
 
-    // 2) Monotonically declining path => exact 3-year real drop from 1.0, 100% unrecovered, Infinity median recovery, null conditional mean
     const declining = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 1,
+      allocationSchedule: singlePeriod(3, 1),
       initialLumpSumEur: 100_000,
       timeHorizonYears: 3,
       numPaths: 10,
@@ -384,11 +406,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(declining.analytics.timeToRecoveryConditionalMeanYears).toBeNull();
     expect(declining.analytics.maxDrawdownMedian).toBeCloseTo(expectedDeclineDrawdown, 6);
 
-    // 3) Blended 60/40 Stocks/Bonds + fixed nominal DCA under positive inflation:
-    //    verifies Stocks+Bonds TWR weighting, sub-euro startGross, and exact deflated Real IRR
     const blendedDca = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.6,
+      allocationSchedule: singlePeriod(2, 0.6),
       initialLumpSumEur: 10_000,
       monthlyContributionEur: 1_000,
       indexContributionsToInflation: false,
@@ -402,9 +422,8 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       stocksTaxRate: 0,
       bondsTaxRate: 0,
     });
-    // Exact analytical check: with rS = 10%, rB = 4%, zero tax, Real IRR must lie strictly between real bonds and real stocks return
-    const realBondsReturn = 1.04 / 1.04 - 1; // 0%
-    const realStocksReturn = 1.1 / 1.04 - 1; // ~5.769%
+    const realBondsReturn = 1.04 / 1.04 - 1;
+    const realStocksReturn = 1.1 / 1.04 - 1;
     expect(blendedDca.analytics.nominalTwrCagrMedian).toBeGreaterThan(0.06);
     expect(blendedDca.analytics.nominalTwrCagrMedian).toBeLessThan(0.09);
     expect(blendedDca.analytics.realTwrCagrMedian).toBeGreaterThan(realBondsReturn + 0.02);
@@ -412,37 +431,41 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(blendedDca.analytics.realIrrMedian).toBeGreaterThan(realBondsReturn + 0.02);
     expect(blendedDca.analytics.realIrrMedian).toBeLessThan(realStocksReturn);
 
-    // Sub-euro Lump Sum verifies startGross > 0 threshold (not > 1)
     const subEuro = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 1,
+      allocationSchedule: singlePeriod(1, 0.5),
       initialLumpSumEur: 0.5,
       monthlyContributionEur: 0,
       timeHorizonYears: 1,
       numPaths: 2,
-      stocksExpectedReturn: 0.1,
+      stocksExpectedReturn: 0.25,
       stocksVolatility: 0,
+      bondsExpectedReturn: 0.5,
+      bondsVolatility: 0,
       inflationRate: 0,
       stocksTaxRate: 0,
+      bondsTaxRate: 0,
     });
-    expect(subEuro.analytics.nominalTwrCagrMedian).toBeCloseTo(0.1, 6);
+    // 0.25 Stocks (r=25%) -> 0.3125; 0.25 Bonds (r=50%) -> 0.375; totalGross = 0.6875 < 1 => stocksWeight = 5/11
+    expect(subEuro.analytics.nominalTwrCagrMedian).toBeCloseTo(0.375, 6);
+    expect(subEuro.yearlyAllocation[1]!.realisedStocksWeight).toBeCloseTo(5 / 11, 6);
+    expect(subEuro.yearlyAllocation[1]!.realisedBondsWeight).toBeCloseTo(6 / 11, 6);
 
-    // 4) For 100% Stocks, adding DCA leaves TWR and drawdown/recovery invariant while changing Real IRR
     const stocksLump = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 1,
+      allocationSchedule: singlePeriod(10, 1),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 0,
       timeHorizonYears: 10,
-      numPaths: 100,
+      numPaths: 1_000,
     });
     const stocksWithDca = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 1,
+      allocationSchedule: singlePeriod(10, 1),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 1_000,
       timeHorizonYears: 10,
-      numPaths: 100,
+      numPaths: 1_000,
     });
     expect(stocksWithDca.analytics.realTwrCagrMedian).toBeCloseTo(
       stocksLump.analytics.realTwrCagrMedian,
@@ -463,15 +486,16 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       stocksLump.analytics.realIrrMedian,
       4,
     );
-    expect(stocksLump.analytics.portfolioVariance).toBeCloseTo(0.16 * 0.16, 10);
+    // For 100% Stocks GBM, simulated annualised log-return variance converges to sigma^2 = 0.0256
+    expect(stocksLump.analytics.portfolioVariance).toBeGreaterThan(0.022);
+    expect(stocksLump.analytics.portfolioVariance).toBeLessThan(0.029);
     expect(stocksLump.analytics.terminalWealthVariance).toBeGreaterThan(0);
   });
 
   it('applies Cash-Flow-First Rebalancing, reflects realised rebalancing tax in TWR, and preserves degree-1 scaling', () => {
-    // 1) Pure DCA with mild drift: cash-flow-first routing keeps portfolio at target so Buy-and-Hold === Annual === Monthly
     const pureDcaBase: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.6,
+      allocationSchedule: singlePeriod(3, 0.6),
       initialLumpSumEur: 0,
       monthlyContributionEur: 1_000,
       timeHorizonYears: 3,
@@ -488,10 +512,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(dcaAnnual.terminalRealMedian).toBeCloseTo(dcaBuyHold.terminalRealMedian, 6);
     expect(dcaMonthly.terminalRealMedian).toBeCloseTo(dcaBuyHold.terminalRealMedian, 6);
 
-    // 2) Lump Sum with diverging returns: Annual/Monthly realise rebalancing tax, reducing TWR vs zero-tax Annual
     const lumpDiverging: SimulationInput = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.6,
+      allocationSchedule: singlePeriod(10, 0.6),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 0,
       timeHorizonYears: 10,
@@ -521,9 +544,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       2,
     );
 
-    // 3) Linear degree-1 scaling holds even with scheduled taxable rebalancing
     const rebalancedBase = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       initialLumpSumEur: 50_000,
       monthlyContributionEur: 500,
       rebalanceSchedule: 'annual',
@@ -532,6 +555,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     const rebalancedDoubled = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 1_000,
       rebalanceSchedule: 'annual',
@@ -544,12 +568,12 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     );
   });
 
-  it('integrates variance-matched Fat-Tailed (Student-t) presets with zero-vol invariance, preserved portfolio variance, thicker tails, and degree-1 scaling', () => {
+  it('integrates variance-matched Fat-Tailed (Student-t) presets with zero-vol invariance, variance-matched Portfolio Variance, thicker tails, and degree-1 scaling', () => {
     expect(DEFAULT_SIMULATION_INPUT.returnModel).toBe('gbm');
 
-    // 1) Zero-volatility invariance: Student-t shocks only scale diffusion, never drift
     const zeroVolBase = {
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(10, 0.6),
       stocksVolatility: 0,
       bondsVolatility: 0,
       numPaths: 5,
@@ -565,10 +589,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       );
     }
 
-    // 2) Deterministic reproducibility, preserved theoretical Portfolio Variance, and thicker tail risk under Severe vs GBM
     const mcBase = {
       ...DEFAULT_SIMULATION_INPUT,
-      targetStocksWeight: 0.6,
+      allocationSchedule: singlePeriod(15, 0.6),
       assetCorrelation: 0.0,
       numPaths: 2_000,
       timeHorizonYears: 15,
@@ -581,23 +604,20 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const severeB = runSimulation({ ...mcBase, returnModel: 'student-t-severe' });
 
     expect(severeA).toEqual(severeB);
-    expect(mild.analytics.portfolioVariance).toBe(gbm.analytics.portfolioVariance);
-    expect(moderate.analytics.portfolioVariance).toBe(gbm.analytics.portfolioVariance);
-    expect(severeA.analytics.portfolioVariance).toBe(gbm.analytics.portfolioVariance);
-
+    // Variance-matched Student-t shocks preserve simulated Portfolio Variance in the same neighbourhood as GBM
     for (const res of [mild, moderate, severeA]) {
       expect(Number.isFinite(res.terminalRealMedian)).toBe(true);
       expect(res.terminalRealMedian).toBeGreaterThan(0);
       expect(Number.isFinite(res.analytics.terminalWealthVariance)).toBe(true);
+      expect(res.analytics.portfolioVariance).toBeGreaterThan(gbm.analytics.portfolioVariance * 0.7);
+      expect(res.analytics.portfolioVariance).toBeLessThan(gbm.analytics.portfolioVariance * 1.3);
     }
 
-    // Heavier common-gamma tails increase terminal wealth dispersion while remaining finite and distinct from GBM
     expect(severeA.terminalRealMedian).not.toBeCloseTo(gbm.terminalRealMedian, 0);
     expect(severeA.analytics.terminalWealthVariance).toBeGreaterThan(
       gbm.analytics.terminalWealthVariance,
     );
 
-    // 3) Exact injected-PRNG check confirms simulateSinglePath applies common-gamma Student-t shocks to both assets
     const singleMonthUniforms = [0.25];
     const singleMonthNormals: readonly (readonly [number, number])[] = [
       [-1.0, 0.5],
@@ -612,7 +632,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const exactTInput = {
       ...DEFAULT_SIMULATION_INPUT,
       returnModel: 'student-t-severe' as const,
-      targetStocksWeight: 0.5,
+      allocationSchedule: singlePeriod(1, 0.5),
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 0,
       timeHorizonYears: 1,
@@ -640,9 +660,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const expectedTerminal = 50_000 * sMonthly ** 12 + 50_000 * bMonthly ** 12;
     expect(exactTResult.terminalRealMedian).toBeCloseTo(expectedTerminal, 6);
 
-    // 4) Linear degree-1 wealth scaling holds under Fat-Tailed (Student-t) + DCA + Annual rebalancing
     const fatBase = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       returnModel: 'student-t-severe',
       initialLumpSumEur: 50_000,
       monthlyContributionEur: 500,
@@ -652,6 +672,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     const fatDoubled = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       returnModel: 'student-t-severe',
       initialLumpSumEur: 100_000,
       monthlyContributionEur: 1_000,
@@ -666,9 +687,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     expect(DEFAULT_SIMULATION_INPUT.inflationModel).toBe('constant');
     expect(DEFAULT_SIMULATION_INPUT.inflationVolatility).toBe(0.015);
 
-    // 1) Under deterministic zero-vol assets, stochastic inflation leaves nominal wealth & nominal TWR exact while creating real dispersion
     const detAssetsBase = {
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(10, 0.6),
       stocksVolatility: 0,
       bondsVolatility: 0,
       monthlyContributionEur: 0,
@@ -707,6 +728,11 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       constInf.analytics.nominalTwrCagrMedian,
       8,
     );
+    // Nominal TWR Portfolio Variance is unaffected by stochastic inflation (ADR 0003)
+    expect(highVolStochInfA.analytics.portfolioVariance).toBeCloseTo(
+      constInf.analytics.portfolioVariance,
+      10,
+    );
     expect(lowVolStochInf.analytics.terminalWealthVariance).toBeGreaterThan(0);
     expect(highVolStochInfA.analytics.terminalWealthVariance).toBeGreaterThan(
       lowVolStochInf.analytics.terminalWealthVariance,
@@ -714,7 +740,6 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const highTerminal = highVolStochInfA.yearlySeries[highVolStochInfA.yearlySeries.length - 1]!;
     expect(highTerminal.realP95).toBeGreaterThan(highTerminal.realP5);
 
-    // 2) Inflation-indexed DCA feeds stochastic per-path CPI into nominal deposits
     const indexedConst = runSimulation({
       ...detAssetsBase,
       initialLumpSumEur: 0,
@@ -736,9 +761,9 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     );
     expect(indexedStoch.terminalRealMedian).toBeGreaterThan(0);
 
-    // 3) Linear degree-1 scaling holds with Stochastic Fat-Tailed Inflation + Student-t returns + DCA + Annual rebalancing
     const fullBase = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       returnModel: 'student-t-moderate',
       inflationModel: 'stochastic-t',
       inflationVolatility: 0.02,
@@ -751,6 +776,7 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     const fullDoubled = runSimulation({
       ...DEFAULT_SIMULATION_INPUT,
+      allocationSchedule: singlePeriod(5, 0.6),
       returnModel: 'student-t-moderate',
       inflationModel: 'stochastic-t',
       inflationVolatility: 0.02,
@@ -762,5 +788,170 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       timeHorizonYears: 5,
     });
     expect(fullDoubled.terminalRealMedian).toBeCloseTo(fullBase.terminalRealMedian * 2, 4);
+  });
+
+  describe('Multi-period Allocation Schedule, Period-Boundary Rebalance, and yearly allocation tracking', () => {
+    it('matches exact hand-derived Italian tax on a 2-period switch when Period-Boundary Rebalance is ON vs OFF under Buy-and-Hold', () => {
+      const schedule: readonly AllocationPeriod[] = [
+        { endYear: 2, targetStocksWeight: 1 },
+        { endYear: 4, targetStocksWeight: 0 },
+      ];
+      const base: SimulationInput = {
+        ...DEFAULT_SIMULATION_INPUT,
+        allocationSchedule: schedule,
+        rebalanceSchedule: 'buy-and-hold',
+        initialLumpSumEur: 100_000,
+        monthlyContributionEur: 0,
+        timeHorizonYears: 4,
+        numPaths: 5,
+        stocksExpectedReturn: 0.1,
+        stocksVolatility: 0,
+        bondsExpectedReturn: 0.04,
+        bondsVolatility: 0,
+        inflationRate: 0,
+      };
+
+      const withBoundaryRebalance = runSimulation({ ...base, rebalanceOnPeriodChange: true });
+      const withoutBoundaryRebalance = runSimulation({ ...base, rebalanceOnPeriodChange: false });
+
+      // ON: Y1-2 in 100% Stocks -> 121,000 gross; Y3 boundary full sale pays 26% on 21,000 gain = 5,460 -> 115,540 in Bonds
+      // Y3-4 in Bonds -> 115,540 * 1.04^2 gross; liquidation pays 12.5% on Bonds gain
+      const afterStocksSale = 121_000 - (121_000 - 100_000) * 0.26;
+      const bondsTerminalGross = afterStocksSale * 1.04 ** 2;
+      const expectedOnNet = bondsTerminalGross - (bondsTerminalGross - afterStocksSale) * 0.125;
+
+      // OFF: no sale at Y3, stays 100% Stocks all 4 years
+      const stocksTerminalGross = 100_000 * 1.1 ** 4;
+      const expectedOffNet = stocksTerminalGross - (stocksTerminalGross - 100_000) * 0.26;
+
+      expect(withBoundaryRebalance.terminalNominalMedian).toBeCloseTo(expectedOnNet, 4);
+      expect(withoutBoundaryRebalance.terminalNominalMedian).toBeCloseTo(expectedOffNet, 4);
+
+      // Realised yearly allocation reflects actual holdings vs target
+      expect(withBoundaryRebalance.yearlyAllocation[2]).toEqual({
+        year: 2,
+        realisedStocksWeight: 1,
+        realisedBondsWeight: 0,
+        targetStocksWeight: 1,
+      });
+      expect(withBoundaryRebalance.yearlyAllocation[3]).toEqual({
+        year: 3,
+        realisedStocksWeight: 0,
+        realisedBondsWeight: 1,
+        targetStocksWeight: 0,
+      });
+      expect(withoutBoundaryRebalance.yearlyAllocation[4]).toEqual({
+        year: 4,
+        realisedStocksWeight: 1,
+        realisedBondsWeight: 0,
+        targetStocksWeight: 0,
+      });
+    });
+
+    it('glides gradually via Cash-Flow-First DCA without selling when Period-Boundary Rebalance is OFF, and auto-rebalances under Annual', () => {
+      const schedule: readonly AllocationPeriod[] = [
+        { endYear: 1, targetStocksWeight: 1 },
+        { endYear: 3, targetStocksWeight: 0 },
+      ];
+      const base: SimulationInput = {
+        ...DEFAULT_SIMULATION_INPUT,
+        allocationSchedule: schedule,
+        initialLumpSumEur: 10_000,
+        monthlyContributionEur: 1_000,
+        timeHorizonYears: 3,
+        numPaths: 5,
+        stocksExpectedReturn: 0.08,
+        stocksVolatility: 0,
+        bondsExpectedReturn: 0.04,
+        bondsVolatility: 0,
+        inflationRate: 0,
+      };
+
+      const dcaNoSale = runSimulation({
+        ...base,
+        rebalanceSchedule: 'buy-and-hold',
+        rebalanceOnPeriodChange: false,
+      });
+      expect(dcaNoSale.yearlyAllocation[0]!.targetStocksWeight).toBe(1);
+      expect(dcaNoSale.yearlyAllocation[1]!.realisedStocksWeight).toBeCloseTo(1, 6);
+      expect(dcaNoSale.yearlyAllocation[2]!.realisedStocksWeight).toBeLessThan(0.7);
+      expect(dcaNoSale.yearlyAllocation[3]!.realisedStocksWeight).toBeLessThan(0.55);
+      expect(dcaNoSale.yearlyAllocation[3]!.realisedStocksWeight).toBeGreaterThan(0.3);
+
+      // Annual rebalancing automatically shifts to 0% Stocks at Year 2 even when rebalanceOnPeriodChange is false
+      const annualOff = runSimulation({
+        ...base,
+        rebalanceSchedule: 'annual',
+        rebalanceOnPeriodChange: false,
+      });
+      const annualOn = runSimulation({
+        ...base,
+        rebalanceSchedule: 'annual',
+        rebalanceOnPeriodChange: true,
+      });
+      expect(annualOff.terminalRealMedian).toBeCloseTo(annualOn.terminalRealMedian, 6);
+      expect(annualOff.yearlyAllocation[2]!.realisedStocksWeight).toBeCloseTo(0, 6);
+    });
+
+    it('satisfies ADR 0003 simulated Portfolio Variance properties: integrated variance under Monthly, lower risk when boundary rebalance shifts defensively, and invariance to stochastic inflation', () => {
+      const schedule: readonly AllocationPeriod[] = [
+        { endYear: 10, targetStocksWeight: 1 },
+        { endYear: 20, targetStocksWeight: 0 },
+      ];
+      const base: SimulationInput = {
+        ...DEFAULT_SIMULATION_INPUT,
+        allocationSchedule: schedule,
+        initialLumpSumEur: 100_000,
+        monthlyContributionEur: 0,
+        timeHorizonYears: 20,
+        numPaths: 2_000,
+        stocksVolatility: 0.16,
+        bondsVolatility: 0.05,
+        assetCorrelation: 0,
+        seed: 101,
+      };
+
+      // Zero-tax Monthly converges to exact integrated variance = 0.5 * 0.16^2 + 0.5 * 0.05^2 = 0.01405
+      // (vs Jensen-biased Var(0.5) = 0.007025); taxed boundary sale compresses right-tail gains below zero-tax variance
+      const monthlyZeroTax = runSimulation({
+        ...base,
+        rebalanceSchedule: 'monthly',
+        stocksTaxRate: 0,
+        bondsTaxRate: 0,
+      });
+      const monthlyTaxed = runSimulation({ ...base, rebalanceSchedule: 'monthly' });
+      expect(monthlyZeroTax.analytics.portfolioVariance).toBeGreaterThan(0.0125);
+      expect(monthlyZeroTax.analytics.portfolioVariance).toBeLessThan(0.0155);
+      expect(monthlyTaxed.analytics.portfolioVariance).toBeLessThan(
+        monthlyZeroTax.analytics.portfolioVariance,
+      );
+      expect(monthlyTaxed.analytics.portfolioVariance).toBeGreaterThan(0.008);
+
+      // Under Buy-and-Hold + 0 DCA, turning Period-Boundary Rebalance ON genuinely lowers realised Portfolio Variance vs OFF
+      const bhOn = runSimulation({
+        ...base,
+        rebalanceSchedule: 'buy-and-hold',
+        rebalanceOnPeriodChange: true,
+      });
+      const bhOff = runSimulation({
+        ...base,
+        rebalanceSchedule: 'buy-and-hold',
+        rebalanceOnPeriodChange: false,
+      });
+      expect(bhOn.analytics.portfolioVariance).toBeLessThan(bhOff.analytics.portfolioVariance * 0.75);
+
+      // Nominal TWR Portfolio Variance stays invariant to high Stochastic Inflation (unlike real TWR under AR(1) phi=0.9);
+      // slight difference (< 0.001) comes only from stochastic-t advancing the shared PRNG stream
+      const bhOnStochInf = runSimulation({
+        ...base,
+        rebalanceSchedule: 'buy-and-hold',
+        rebalanceOnPeriodChange: true,
+        inflationModel: 'stochastic-t',
+        inflationVolatility: 0.05,
+      });
+      expect(
+        Math.abs(bhOnStochInf.analytics.portfolioVariance - bhOn.analytics.portfolioVariance),
+      ).toBeLessThan(0.001);
+    });
   });
 });

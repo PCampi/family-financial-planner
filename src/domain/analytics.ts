@@ -142,18 +142,14 @@ export function aggregateRecoveryMetrics(
   };
 }
 
-export function calculatePortfolioVariance(
-  targetStocksWeight: number,
-  stocksVolatility: number,
-  bondsVolatility: number,
-  assetCorrelation: number,
+export function calculateAnnualizedLogReturnVariance(
+  nominalLogTwrs: Float64Array,
+  timeHorizonYears: number,
 ): number {
-  const bondsWeight = 1 - targetStocksWeight;
-  const stocksTerm = (targetStocksWeight * stocksVolatility) ** 2;
-  const bondsTerm = (bondsWeight * bondsVolatility) ** 2;
-  const covTerm =
-    2 * targetStocksWeight * bondsWeight * assetCorrelation * stocksVolatility * bondsVolatility;
-  return stocksTerm + bondsTerm + covTerm;
+  if (timeHorizonYears <= 0) {
+    return 0;
+  }
+  return calculatePopulationVariance(nominalLogTwrs) / timeHorizonYears;
 }
 
 export function calculatePopulationVariance(values: Float64Array): number {
