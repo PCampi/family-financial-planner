@@ -9,8 +9,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { YearlyPercentilePoint } from '../domain/types';
-import { formatAxisEur, formatEur } from './format';
+import type { SimulationAnalytics, YearlyPercentilePoint } from '../domain/types';
+import {
+  formatAxisEur,
+  formatEur,
+  formatPercent,
+  formatPortfolioVariance,
+  formatRecoveryYears,
+  formatSharePct,
+  formatTerminalWealthVariance,
+} from './format';
 import {
   SCENARIO_BOUNDS,
   parseScenarioFromSearch,
@@ -77,15 +85,110 @@ function NumberField({ id, label, value, min, max, step, hint, onChange }: Numbe
   );
 }
 
+interface MetricCardProps {
+  readonly label: string;
+  readonly value: string;
+  readonly testId: string;
+  readonly size?: 'lg' | 'md';
+}
+
+function MetricCard({ label, value, testId, size = 'md' }: MetricCardProps) {
+  const valueClass =
+    size === 'lg'
+      ? 'mt-1 text-2xl font-semibold text-slate-900'
+      : 'mt-1 text-lg font-semibold text-slate-900';
+
+  return (
+    <div className="rounded border border-slate-200 p-4">
+      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+      <p data-testid={testId} className={valueClass}>
+        {value}
+      </p>
+    </div>
+  );
+}
+
+interface AnalyticsPanelProps {
+  readonly analytics: SimulationAnalytics | null;
+}
+
+interface AnalyticsItem {
+  readonly label: string;
+  readonly testId: string;
+  readonly format: (analytics: SimulationAnalytics) => string;
+}
+
+const ANALYTICS_ITEMS: readonly AnalyticsItem[] = [
+  { label: 'Real IRR (Median)', testId: 'metric-real-irr', format: (a) => formatPercent(a.realIrrMedian) },
+  {
+    label: 'Real Time-Weighted CAGR (TWR)',
+    testId: 'metric-real-twr',
+    format: (a) => formatPercent(a.realTwrCagrMedian),
+  },
+  {
+    label: 'Nominal Time-Weighted CAGR (TWR)',
+    testId: 'metric-nominal-twr',
+    format: (a) => formatPercent(a.nominalTwrCagrMedian),
+  },
+  {
+    label: 'Max Drawdown (Real TWR Median)',
+    testId: 'metric-max-drawdown',
+    format: (a) => formatPercent(a.maxDrawdownMedian),
+  },
+  {
+    label: 'Time to Recovery (Censored Median)',
+    testId: 'metric-recovery-median',
+    format: (a) => formatRecoveryYears(a.timeToRecoveryMedianYears),
+  },
+  {
+    label: 'Time to Recovery (Recovered Mean)',
+    testId: 'metric-recovery-mean',
+    format: (a) => formatRecoveryYears(a.timeToRecoveryConditionalMeanYears),
+  },
+  {
+    label: '% Unrecovered Paths',
+    testId: 'metric-unrecovered-pct',
+    format: (a) => formatSharePct(a.unrecoveredPathsPct),
+  },
+  {
+    label: 'Portfolio Variance (Annualised)',
+    testId: 'metric-portfolio-variance',
+    format: (a) => formatPortfolioVariance(a.portfolioVariance),
+  },
+  {
+    label: 'Terminal Wealth Variance (Real)',
+    testId: 'metric-terminal-variance',
+    format: (a) => formatTerminalWealthVariance(a.terminalWealthVariance),
+  },
+];
+
+function AnalyticsPanel({ analytics }: AnalyticsPanelProps) {
+  return (
+    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {ANALYTICS_ITEMS.map((item) => (
+        <MetricCard
+          key={item.testId}
+          label={item.label}
+          value={analytics ? item.format(analytics) : '—'}
+          testId={item.testId}
+        />
+      ))}
+    </div>
+  );
+}
+
 interface WealthChartProps {
   readonly yearlySeries: readonly YearlyPercentilePoint[];
 }
 
+const HIDDEN_TOOLTIP_SERIES = new Set(['bandBase', 'outerLower', 'outerUpper']);
+
 function formatTooltipEntry(value: unknown, name: unknown): [string | null, string | null] {
-  if (name === 'bandBase') {
+  const seriesName = String(name);
+  if (HIDDEN_TOOLTIP_SERIES.has(seriesName)) {
     return [null, null];
   }
-  return [formatEur(Number(value)), String(name)];
+  return [formatEur(Number(value)), seriesName];
 }
 
 function WealthChart({ yearlySeries }: WealthChartProps) {
@@ -93,8 +196,10 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
     () =>
       yearlySeries.map((point) => ({
         year: point.year,
-        realP5: point.realP5,
-        bandWidth: Math.max(0, point.realP95 - point.realP5),
+        realP2_5: point.realP2_5,
+        outerLower: Math.max(0, point.realP5 - point.realP2_5),
+        innerBand: Math.max(0, point.realP95 - point.realP5),
+        outerUpper: Math.max(0, point.realP97_5 - point.realP95),
         realP50: point.realP50,
       })),
     [yearlySeries],
@@ -103,7 +208,7 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
   return (
     <div className="rounded border border-slate-200 p-4">
       <h2 className="mb-3 text-sm font-medium text-slate-700">
-        Real Wealth — Median (50th) &amp; 90% Percentile Band (5th–95th)
+        Real Wealth — Median (50th), 90% (5th–95th) &amp; 95% (2.5th–97.5th) Percentile Bands
       </h2>
       <div className="h-80 w-full">
         <ResponsiveContainer width="100%" height="100%">
@@ -114,7 +219,7 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
             <Tooltip formatter={formatTooltipEntry} />
             <Area
               type="monotone"
-              dataKey="realP5"
+              dataKey="realP2_5"
               stackId="percentileBand"
               name="bandBase"
               stroke="none"
@@ -123,12 +228,32 @@ function WealthChart({ yearlySeries }: WealthChartProps) {
             />
             <Area
               type="monotone"
-              dataKey="bandWidth"
+              dataKey="outerLower"
+              stackId="percentileBand"
+              name="outerLower"
+              stroke="none"
+              fill="#dbeafe"
+              fillOpacity={0.65}
+              isAnimationActive={false}
+            />
+            <Area
+              type="monotone"
+              dataKey="innerBand"
               stackId="percentileBand"
               name="90% Percentile Band Width"
               stroke="none"
               fill="#93c5fd"
-              fillOpacity={0.45}
+              fillOpacity={0.55}
+              isAnimationActive={false}
+            />
+            <Area
+              type="monotone"
+              dataKey="outerUpper"
+              stackId="percentileBand"
+              name="outerUpper"
+              stroke="none"
+              fill="#dbeafe"
+              fillOpacity={0.65}
               isAnimationActive={false}
             />
             <Line
@@ -162,7 +287,7 @@ export function App() {
   const { status, result, error } = useSimulation(scenario);
 
   return (
-    <main className="mx-auto max-w-4xl p-6 font-sans text-slate-900">
+    <main className="mx-auto max-w-5xl p-6 font-sans text-slate-900">
       <header className="mb-6 border-b border-slate-200 pb-4">
         <h1 className="text-2xl font-semibold">Family Finance Planner</h1>
         <p className="text-sm text-slate-600">
@@ -241,30 +366,21 @@ export function App() {
         )}
 
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded border border-slate-200 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">
-              Terminal Median Real Wealth (Net Liquidatable)
-            </p>
-            <p
-              data-testid="terminal-real-median"
-              className="mt-1 text-2xl font-semibold text-slate-900"
-            >
-              {result ? formatEur(result.terminalRealMedian) : '—'}
-            </p>
-          </div>
-
-          <div className="rounded border border-slate-200 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">
-              Terminal Median Nominal Wealth (Net Liquidatable)
-            </p>
-            <p
-              data-testid="terminal-nominal-median"
-              className="mt-1 text-2xl font-semibold text-slate-900"
-            >
-              {result ? formatEur(result.terminalNominalMedian) : '—'}
-            </p>
-          </div>
+          <MetricCard
+            label="Terminal Median Real Wealth (Net Liquidatable)"
+            value={result ? formatEur(result.terminalRealMedian) : '—'}
+            testId="terminal-real-median"
+            size="lg"
+          />
+          <MetricCard
+            label="Terminal Median Nominal Wealth (Net Liquidatable)"
+            value={result ? formatEur(result.terminalNominalMedian) : '—'}
+            testId="terminal-nominal-median"
+            size="lg"
+          />
         </div>
+
+        <AnalyticsPanel analytics={result?.analytics ?? null} />
 
         <WealthChart yearlySeries={result?.yearlySeries ?? []} />
       </section>

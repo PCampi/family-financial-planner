@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { formatAxisEur, formatEur } from './format';
+import {
+  formatAxisEur,
+  formatEur,
+  formatPercent,
+  formatPortfolioVariance,
+  formatRecoveryYears,
+  formatSharePct,
+  formatTerminalWealthVariance,
+} from './format';
 
 function normalizeSpaces(value: string): string {
   return value.replace(/\s+/g, ' ');
 }
 
-describe('Italian EUR currency and chart Y-axis formatting', () => {
+describe('Italian EUR currency and analytics formatting', () => {
   it('formats full EUR amounts in Italian locale rounded to whole euros', () => {
     expect(normalizeSpaces(formatEur(0))).toBe('0 €');
     expect(normalizeSpaces(formatEur(144_297.4))).toBe('144.297 €');
@@ -45,5 +53,21 @@ describe('Italian EUR currency and chart Y-axis formatting', () => {
     ]);
 
     expect(normalizeSpaces(formatAxisEur(-12_500))).toBe('-12,5K €');
+  });
+
+  it('formats percentages, recovery durations, and variances in Italian locale', () => {
+    expect(formatPercent(0.045)).toBe('4,50%');
+    expect(formatPercent(-0.1234)).toBe('-12,34%');
+    expect(formatSharePct(0)).toBe('0%');
+    expect(formatSharePct(12.5)).toBe('12,5%');
+    expect(formatSharePct(100)).toBe('100%');
+
+    expect(formatRecoveryYears(0)).toBe('0 yr');
+    expect(formatRecoveryYears(2.5)).toBe('2,5 yr');
+    expect(formatRecoveryYears(Number.POSITIVE_INFINITY)).toBe('Unrecovered');
+    expect(formatRecoveryYears(null)).toBe('—');
+
+    expect(formatPortfolioVariance(0.0096)).toBe('0,0096');
+    expect(normalizeSpaces(formatTerminalWealthVariance(4_200_000_000))).toBe('4,2 Mld €²');
   });
 });
