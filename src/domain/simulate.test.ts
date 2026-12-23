@@ -15,9 +15,11 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     );
     expect(first.yearlySeries[0]).toEqual({
       year: 0,
+      realP2_5: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
       realP5: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
       realP50: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
       realP95: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
+      realP97_5: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
       nominalP50: DEFAULT_SIMULATION_INPUT.initialLumpSumEur,
     });
   });
@@ -77,8 +79,10 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     const result = runSimulation({ ...DEFAULT_SIMULATION_INPUT, numPaths: 300, inflationRate: 0.03 });
 
     for (const point of result.yearlySeries) {
+      expect(point.realP2_5).toBeLessThanOrEqual(point.realP5);
       expect(point.realP5).toBeLessThanOrEqual(point.realP50);
       expect(point.realP50).toBeLessThanOrEqual(point.realP95);
+      expect(point.realP95).toBeLessThanOrEqual(point.realP97_5);
       if (point.year > 0) {
         expect(point.realP50).toBeLessThan(point.nominalP50);
       }
@@ -235,9 +239,11 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     // Year 0 starts at 0 EUR for pure DCA
     expect(result.yearlySeries[0]).toEqual({
       year: 0,
+      realP2_5: 0,
       realP5: 0,
       realP50: 0,
       realP95: 0,
+      realP97_5: 0,
       nominalP50: 0,
     });
 
@@ -328,5 +334,135 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
     });
     expect(empty.terminalRealMedian).toBe(0);
     expect(empty.terminalNominalMedian).toBe(0);
+    expect(empty.analytics.realIrrMedian).toBe(0);
+    expect(empty.analytics.realTwrCagrMedian).toBe(0);
+    expect(empty.analytics.nominalTwrCagrMedian).toBe(0);
+    expect(empty.analytics.terminalWealthVariance).toBe(0);
+    expect(empty.analytics.maxDrawdownMedian).toBe(0);
+    expect(empty.analytics.unrecoveredPathsPct).toBe(0);
+  });
+
+  it('computes exact Real IRR, TWR, Portfolio Variance, and drawdown/recovery invariants', () => {
+    // 1) Zero-tax, zero-volatility Lump Sum => Real IRR === Real TWR CAGR === (1+r)/(1+i) - 1, 0 drawdown, 0 variance
+    const zeroTaxPositive = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 1,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 0,
+      timeHorizonYears: 5,
+      numPaths: 20,
+      stocksExpectedReturn: 0.08,
+      stocksVolatility: 0,
+      inflationRate: 0.02,
+      stocksTaxRate: 0,
+    });
+    const expectedRealCagr = 1.08 / 1.02 - 1;
+    expect(zeroTaxPositive.analytics.nominalTwrCagrMedian).toBeCloseTo(0.08, 6);
+    expect(zeroTaxPositive.analytics.realTwrCagrMedian).toBeCloseTo(expectedRealCagr, 6);
+    expect(zeroTaxPositive.analytics.realIrrMedian).toBeCloseTo(expectedRealCagr, 5);
+    expect(zeroTaxPositive.analytics.terminalWealthVariance).toBeCloseTo(0, 6);
+    expect(zeroTaxPositive.analytics.maxDrawdownMedian).toBe(0);
+    expect(zeroTaxPositive.analytics.timeToRecoveryMedianYears).toBe(0);
+    expect(zeroTaxPositive.analytics.timeToRecoveryConditionalMeanYears).toBe(0);
+    expect(zeroTaxPositive.analytics.unrecoveredPathsPct).toBe(0);
+
+    // 2) Monotonically declining path => exact 3-year real drop from 1.0, 100% unrecovered, Infinity median recovery, null conditional mean
+    const declining = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 1,
+      initialLumpSumEur: 100_000,
+      timeHorizonYears: 3,
+      numPaths: 10,
+      stocksExpectedReturn: -0.1,
+      stocksVolatility: 0,
+      inflationRate: 0.02,
+    });
+    const expectedDeclineDrawdown = 1 - (0.9 / 1.02) ** 3;
+    expect(declining.analytics.unrecoveredPathsPct).toBe(100);
+    expect(declining.analytics.timeToRecoveryMedianYears).toBe(Number.POSITIVE_INFINITY);
+    expect(declining.analytics.timeToRecoveryConditionalMeanYears).toBeNull();
+    expect(declining.analytics.maxDrawdownMedian).toBeCloseTo(expectedDeclineDrawdown, 6);
+
+    // 3) Blended 60/40 Stocks/Bonds + fixed nominal DCA under positive inflation:
+    //    verifies Stocks+Bonds TWR weighting, sub-euro startGross, and exact deflated Real IRR
+    const blendedDca = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.6,
+      initialLumpSumEur: 10_000,
+      monthlyContributionEur: 1_000,
+      indexContributionsToInflation: false,
+      timeHorizonYears: 2,
+      numPaths: 5,
+      stocksExpectedReturn: 0.1,
+      stocksVolatility: 0,
+      bondsExpectedReturn: 0.04,
+      bondsVolatility: 0,
+      inflationRate: 0.04,
+      stocksTaxRate: 0,
+      bondsTaxRate: 0,
+    });
+    // Exact analytical check: with rS = 10%, rB = 4%, zero tax, Real IRR must lie strictly between real bonds and real stocks return
+    const realBondsReturn = 1.04 / 1.04 - 1; // 0%
+    const realStocksReturn = 1.1 / 1.04 - 1; // ~5.769%
+    expect(blendedDca.analytics.nominalTwrCagrMedian).toBeGreaterThan(0.06);
+    expect(blendedDca.analytics.nominalTwrCagrMedian).toBeLessThan(0.09);
+    expect(blendedDca.analytics.realTwrCagrMedian).toBeGreaterThan(realBondsReturn + 0.02);
+    expect(blendedDca.analytics.realTwrCagrMedian).toBeLessThan(realStocksReturn);
+    expect(blendedDca.analytics.realIrrMedian).toBeGreaterThan(realBondsReturn + 0.02);
+    expect(blendedDca.analytics.realIrrMedian).toBeLessThan(realStocksReturn);
+
+    // Sub-euro Lump Sum verifies startGross > 0 threshold (not > 1)
+    const subEuro = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 1,
+      initialLumpSumEur: 0.5,
+      monthlyContributionEur: 0,
+      timeHorizonYears: 1,
+      numPaths: 2,
+      stocksExpectedReturn: 0.1,
+      stocksVolatility: 0,
+      inflationRate: 0,
+      stocksTaxRate: 0,
+    });
+    expect(subEuro.analytics.nominalTwrCagrMedian).toBeCloseTo(0.1, 6);
+
+    // 4) For 100% Stocks, adding DCA leaves TWR and drawdown/recovery invariant while changing Real IRR
+    const stocksLump = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 1,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 0,
+      timeHorizonYears: 10,
+      numPaths: 100,
+    });
+    const stocksWithDca = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 1,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 1_000,
+      timeHorizonYears: 10,
+      numPaths: 100,
+    });
+    expect(stocksWithDca.analytics.realTwrCagrMedian).toBeCloseTo(
+      stocksLump.analytics.realTwrCagrMedian,
+      10,
+    );
+    expect(stocksWithDca.analytics.nominalTwrCagrMedian).toBeCloseTo(
+      stocksLump.analytics.nominalTwrCagrMedian,
+      10,
+    );
+    expect(stocksWithDca.analytics.maxDrawdownMedian).toBeCloseTo(
+      stocksLump.analytics.maxDrawdownMedian,
+      10,
+    );
+    expect(stocksWithDca.analytics.unrecoveredPathsPct).toBe(
+      stocksLump.analytics.unrecoveredPathsPct,
+    );
+    expect(stocksWithDca.analytics.realIrrMedian).not.toBeCloseTo(
+      stocksLump.analytics.realIrrMedian,
+      4,
+    );
+    expect(stocksLump.analytics.portfolioVariance).toBeCloseTo(0.16 * 0.16, 10);
+    expect(stocksLump.analytics.terminalWealthVariance).toBeGreaterThan(0);
   });
 });

@@ -1,3 +1,12 @@
+import {
+  aggregateRecoveryMetrics,
+  calculateDrawdownMetrics,
+  calculatePopulationVariance,
+  calculatePortfolioVariance,
+  calculateRealIrr,
+  percentile,
+  type PathDrawdownMetrics,
+} from './analytics';
 import { createPrng, type SeededPrng } from './prng';
 import {
   buyHolding,
@@ -6,6 +15,7 @@ import {
   type UcitsEtfHolding,
 } from './tax';
 import type {
+  SimulationAnalytics,
   SimulationInput,
   SimulationResult,
   YearlyPercentilePoint,
@@ -19,9 +29,22 @@ interface MonthlyGbmParams {
   readonly diffusion: number;
 }
 
-interface SimulatedYearArrays {
+interface PathModelConstants {
+  readonly initialStocksHolding: UcitsEtfHolding;
+  readonly initialBondsHolding: UcitsEtfHolding;
+  readonly stocksGbm: MonthlyGbmParams;
+  readonly bondsGbm: MonthlyGbmParams;
+  readonly corrComplement: number;
+  readonly monthlyInflationFactor: number;
+}
+
+interface SimulatedBatch {
   readonly nominalByYear: readonly Float64Array[];
   readonly realByYear: readonly Float64Array[];
+  readonly realIrrs: Float64Array;
+  readonly realTwrCagrs: Float64Array;
+  readonly nominalTwrCagrs: Float64Array;
+  readonly drawdowns: readonly PathDrawdownMetrics[];
 }
 
 function computeMonthlyGbmParams(
@@ -33,17 +56,6 @@ function computeMonthlyGbmParams(
     drift: continuousDrift * MONTHLY_DT,
     diffusion: volatility * Math.sqrt(MONTHLY_DT),
   };
-}
-
-function percentile(sortedValues: Float64Array, quantile: number): number {
-  const lastIndex = sortedValues.length - 1;
-  const position = quantile * lastIndex;
-  const lowerIndex = Math.floor(position);
-  const upperIndex = Math.ceil(position);
-  const lowerValue = sortedValues[lowerIndex]!;
-  const upperValue = sortedValues[upperIndex]!;
-  const weight = position - lowerIndex;
-  return lowerValue + (upperValue - lowerValue) * weight;
 }
 
 function applyAllocationDeposit(
@@ -62,10 +74,7 @@ function applyAllocationDeposit(
   ];
 }
 
-function simulatePathsByYear(
-  input: SimulationInput,
-  prng: SeededPrng,
-): SimulatedYearArrays {
+function createPathConstants(input: SimulationInput): PathModelConstants {
   const [initialStocksHolding, initialBondsHolding] = applyAllocationDeposit(
     createHolding(input.stocksTaxRate),
     createHolding(input.bondsTaxRate),
@@ -74,13 +83,98 @@ function simulatePathsByYear(
     1,
     1,
   );
+  return {
+    initialStocksHolding,
+    initialBondsHolding,
+    stocksGbm: computeMonthlyGbmParams(input.stocksExpectedReturn, input.stocksVolatility),
+    bondsGbm: computeMonthlyGbmParams(input.bondsExpectedReturn, input.bondsVolatility),
+    corrComplement: Math.sqrt(1 - input.assetCorrelation * input.assetCorrelation),
+    monthlyInflationFactor: (1 + input.inflationRate) ** MONTHLY_DT,
+  };
+}
 
-  const stocksGbm = computeMonthlyGbmParams(input.stocksExpectedReturn, input.stocksVolatility);
-  const bondsGbm = computeMonthlyGbmParams(input.bondsExpectedReturn, input.bondsVolatility);
-  const rho = input.assetCorrelation;
-  const corrComplement = Math.sqrt(1 - rho * rho);
-  const monthlyInflationFactor = (1 + input.inflationRate) ** MONTHLY_DT;
+function simulateSinglePath(
+  input: SimulationInput,
+  constants: PathModelConstants,
+  prng: SeededPrng,
+  pathIndex: number,
+  nominalByYear: readonly Float64Array[],
+  realByYear: readonly Float64Array[],
+  realMonthlyOutflows: Float64Array,
+  realTwrSeries: Float64Array,
+): {
+  readonly realIrr: number;
+  readonly realTwrCagr: number;
+  readonly nominalTwrCagr: number;
+  readonly drawdown: PathDrawdownMetrics;
+} {
+  let stocksHolding = constants.initialStocksHolding;
+  let bondsHolding = constants.initialBondsHolding;
+  let stocksPrice = 1;
+  let bondsPrice = 1;
+  let cpi = 1;
+  let nominalTwr = 1;
+  let realTwr = 1;
 
+  realMonthlyOutflows.fill(0);
+  realMonthlyOutflows[0] = input.initialLumpSumEur;
+  realTwrSeries[0] = 1;
+
+  for (let yearIndex = 0; yearIndex < input.timeHorizonYears; yearIndex += 1) {
+    for (let month = 0; month < MONTHS_PER_YEAR; month += 1) {
+      const monthIndex = yearIndex * MONTHS_PER_YEAR + month;
+      const depositEur = input.indexContributionsToInflation
+        ? input.monthlyContributionEur * cpi
+        : input.monthlyContributionEur;
+      realMonthlyOutflows[monthIndex] = realMonthlyOutflows[monthIndex]! + depositEur / cpi;
+
+      [stocksHolding, bondsHolding] = applyAllocationDeposit(
+        stocksHolding,
+        bondsHolding,
+        depositEur,
+        input.targetStocksWeight,
+        stocksPrice,
+        bondsPrice,
+      );
+
+      const startGross = stocksHolding.units * stocksPrice + bondsHolding.units * bondsPrice;
+      const [z1, z2] = prng.nextStandardNormalPair();
+      const bondsShock = input.assetCorrelation * z1 + constants.corrComplement * z2;
+      stocksPrice *= Math.exp(constants.stocksGbm.drift + constants.stocksGbm.diffusion * z1);
+      bondsPrice *= Math.exp(constants.bondsGbm.drift + constants.bondsGbm.diffusion * bondsShock);
+      cpi *= constants.monthlyInflationFactor;
+
+      if (startGross > 0) {
+        const endGross = stocksHolding.units * stocksPrice + bondsHolding.units * bondsPrice;
+        const monthlyNomFactor = endGross / startGross;
+        nominalTwr *= monthlyNomFactor;
+        realTwr *= monthlyNomFactor / constants.monthlyInflationFactor;
+      }
+      realTwrSeries[monthIndex + 1] = realTwr;
+    }
+
+    const nominalNet = calculatePortfolioNetLiquidatableWealth(
+      stocksHolding,
+      stocksPrice,
+      bondsHolding,
+      bondsPrice,
+    );
+    nominalByYear[yearIndex]![pathIndex] = nominalNet;
+    realByYear[yearIndex]![pathIndex] = nominalNet / cpi;
+  }
+
+  const terminalReal = realByYear[input.timeHorizonYears - 1]![pathIndex]!;
+  return {
+    realIrr: calculateRealIrr(realMonthlyOutflows, terminalReal),
+    realTwrCagr: realTwr ** (1 / input.timeHorizonYears) - 1,
+    nominalTwrCagr: nominalTwr ** (1 / input.timeHorizonYears) - 1,
+    drawdown: calculateDrawdownMetrics(realTwrSeries),
+  };
+}
+
+function simulatePaths(input: SimulationInput, prng: SeededPrng): SimulatedBatch {
+  const constants = createPathConstants(input);
+  const totalMonths = input.timeHorizonYears * MONTHS_PER_YEAR;
   const nominalByYear = Array.from(
     { length: input.timeHorizonYears },
     () => new Float64Array(input.numPaths),
@@ -89,59 +183,46 @@ function simulatePathsByYear(
     { length: input.timeHorizonYears },
     () => new Float64Array(input.numPaths),
   );
+  const realIrrs = new Float64Array(input.numPaths);
+  const realTwrCagrs = new Float64Array(input.numPaths);
+  const nominalTwrCagrs = new Float64Array(input.numPaths);
+  const drawdowns: PathDrawdownMetrics[] = new Array(input.numPaths);
+
+  const realMonthlyOutflows = new Float64Array(totalMonths);
+  const realTwrSeries = new Float64Array(totalMonths + 1);
 
   for (let pathIndex = 0; pathIndex < input.numPaths; pathIndex += 1) {
-    let stocksHolding = initialStocksHolding;
-    let bondsHolding = initialBondsHolding;
-    let stocksPrice = 1;
-    let bondsPrice = 1;
-    let cpi = 1;
-
-    for (let yearIndex = 0; yearIndex < input.timeHorizonYears; yearIndex += 1) {
-      for (let month = 0; month < MONTHS_PER_YEAR; month += 1) {
-        const depositEur = input.indexContributionsToInflation
-          ? input.monthlyContributionEur * cpi
-          : input.monthlyContributionEur;
-        [stocksHolding, bondsHolding] = applyAllocationDeposit(
-          stocksHolding,
-          bondsHolding,
-          depositEur,
-          input.targetStocksWeight,
-          stocksPrice,
-          bondsPrice,
-        );
-
-        const [z1, z2] = prng.nextStandardNormalPair();
-        const bondsShock = rho * z1 + corrComplement * z2;
-        stocksPrice *= Math.exp(stocksGbm.drift + stocksGbm.diffusion * z1);
-        bondsPrice *= Math.exp(bondsGbm.drift + bondsGbm.diffusion * bondsShock);
-        cpi *= monthlyInflationFactor;
-      }
-
-      const nominalNet = calculatePortfolioNetLiquidatableWealth(
-        stocksHolding,
-        stocksPrice,
-        bondsHolding,
-        bondsPrice,
-      );
-      nominalByYear[yearIndex]![pathIndex] = nominalNet;
-      realByYear[yearIndex]![pathIndex] = nominalNet / cpi;
-    }
+    const pathResult = simulateSinglePath(
+      input,
+      constants,
+      prng,
+      pathIndex,
+      nominalByYear,
+      realByYear,
+      realMonthlyOutflows,
+      realTwrSeries,
+    );
+    realIrrs[pathIndex] = pathResult.realIrr;
+    realTwrCagrs[pathIndex] = pathResult.realTwrCagr;
+    nominalTwrCagrs[pathIndex] = pathResult.nominalTwrCagr;
+    drawdowns[pathIndex] = pathResult.drawdown;
   }
 
-  return { nominalByYear, realByYear };
+  return { nominalByYear, realByYear, realIrrs, realTwrCagrs, nominalTwrCagrs, drawdowns };
 }
 
 function aggregateYearlySeries(
   initialLumpSumEur: number,
-  simulated: SimulatedYearArrays,
+  simulated: SimulatedBatch,
 ): readonly YearlyPercentilePoint[] {
   const series: YearlyPercentilePoint[] = [
     {
       year: 0,
+      realP2_5: initialLumpSumEur,
       realP5: initialLumpSumEur,
       realP50: initialLumpSumEur,
       realP95: initialLumpSumEur,
+      realP97_5: initialLumpSumEur,
       nominalP50: initialLumpSumEur,
     },
   ];
@@ -152,9 +233,11 @@ function aggregateYearlySeries(
 
     series.push({
       year: yearIndex + 1,
+      realP2_5: percentile(sortedReal, 0.025),
       realP5: percentile(sortedReal, 0.05),
       realP50: percentile(sortedReal, 0.5),
       realP95: percentile(sortedReal, 0.95),
+      realP97_5: percentile(sortedReal, 0.975),
       nominalP50: percentile(sortedNominal, 0.5),
     });
   }
@@ -162,11 +245,39 @@ function aggregateYearlySeries(
   return series;
 }
 
+function aggregateAnalytics(
+  input: SimulationInput,
+  simulated: SimulatedBatch,
+): SimulationAnalytics {
+  const sortedIrrs = simulated.realIrrs.slice().sort();
+  const sortedRealTwrs = simulated.realTwrCagrs.slice().sort();
+  const sortedNominalTwrs = simulated.nominalTwrCagrs.slice().sort();
+  const recovery = aggregateRecoveryMetrics(simulated.drawdowns);
+  const terminalRealPaths = simulated.realByYear[input.timeHorizonYears - 1]!;
+
+  return {
+    realIrrMedian: percentile(sortedIrrs, 0.5),
+    realTwrCagrMedian: percentile(sortedRealTwrs, 0.5),
+    nominalTwrCagrMedian: percentile(sortedNominalTwrs, 0.5),
+    portfolioVariance: calculatePortfolioVariance(
+      input.targetStocksWeight,
+      input.stocksVolatility,
+      input.bondsVolatility,
+      input.assetCorrelation,
+    ),
+    terminalWealthVariance: calculatePopulationVariance(terminalRealPaths),
+    maxDrawdownMedian: recovery.maxDrawdownMedian,
+    timeToRecoveryMedianYears: recovery.timeToRecoveryMedianYears,
+    timeToRecoveryConditionalMeanYears: recovery.timeToRecoveryConditionalMeanYears,
+    unrecoveredPathsPct: recovery.unrecoveredPathsPct,
+  };
+}
+
 export function runSimulation(
   input: SimulationInput,
   prng: SeededPrng = createPrng(input.seed),
 ): SimulationResult {
-  const simulated = simulatePathsByYear(input, prng);
+  const simulated = simulatePaths(input, prng);
   const yearlySeries = aggregateYearlySeries(input.initialLumpSumEur, simulated);
   const terminal = yearlySeries[yearlySeries.length - 1]!;
 
@@ -174,5 +285,6 @@ export function runSimulation(
     yearlySeries,
     terminalRealMedian: terminal.realP50,
     terminalNominalMedian: terminal.nominalP50,
+    analytics: aggregateAnalytics(input, simulated),
   };
 }

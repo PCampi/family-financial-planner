@@ -1,5 +1,10 @@
 import { runSimulation } from '../domain/simulate';
-import type { SimulationInput, SimulationResult, YearlyPercentilePoint } from '../domain/types';
+import type {
+  SimulationAnalytics,
+  SimulationInput,
+  SimulationResult,
+  YearlyPercentilePoint,
+} from '../domain/types';
 
 export interface WorkerRequest {
   readonly requestId: number;
@@ -18,6 +23,8 @@ export type WorkerResponse =
       readonly error: string;
     };
 
+type ValidationRule<T> = readonly [keyof T & string, (value: unknown) => boolean];
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -34,6 +41,14 @@ function isNonNegativeNumber(value: unknown): value is number {
   return isFiniteNumber(value) && value >= 0;
 }
 
+function isNonNegativeOrInfinity(value: unknown): value is number {
+  return value === Number.POSITIVE_INFINITY || isNonNegativeNumber(value);
+}
+
+function isNullableNonNegativeNumber(value: unknown): value is number | null {
+  return value === null || isNonNegativeNumber(value);
+}
+
 function isPositiveInteger(value: unknown): value is number {
   return isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
 }
@@ -42,9 +57,19 @@ function isNumberInRange(min: number, max: number): (value: unknown) => boolean 
   return (value) => isFiniteNumber(value) && value >= min && value <= max;
 }
 
-const SIMULATION_INPUT_RULES: ReadonlyArray<
-  readonly [keyof SimulationInput, (value: unknown) => boolean]
-> = [
+function validateRecord<T>(value: unknown, rules: ReadonlyArray<ValidationRule<T>>): T | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  for (const [key, isValid] of rules) {
+    if (!isValid(value[key])) {
+      return null;
+    }
+  }
+  return value as unknown as T;
+}
+
+const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
   ['targetStocksWeight', isNumberInRange(0, 1)],
   ['initialLumpSumEur', isNonNegativeNumber],
   ['monthlyContributionEur', isNonNegativeNumber],
@@ -62,27 +87,27 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<
   ['bondsTaxRate', isNumberInRange(0, 1)],
 ];
 
+const SIMULATION_ANALYTICS_RULES: ReadonlyArray<ValidationRule<SimulationAnalytics>> = [
+  ['realIrrMedian', isFiniteNumber],
+  ['realTwrCagrMedian', isFiniteNumber],
+  ['nominalTwrCagrMedian', isFiniteNumber],
+  ['portfolioVariance', isNonNegativeNumber],
+  ['terminalWealthVariance', isNonNegativeNumber],
+  ['maxDrawdownMedian', isNumberInRange(0, 1)],
+  ['timeToRecoveryMedianYears', isNonNegativeOrInfinity],
+  ['timeToRecoveryConditionalMeanYears', isNullableNonNegativeNumber],
+  ['unrecoveredPathsPct', isNumberInRange(0, 100)],
+];
+
 const YEARLY_POINT_KEYS: readonly (keyof YearlyPercentilePoint)[] = [
   'year',
+  'realP2_5',
   'realP5',
   'realP50',
   'realP95',
+  'realP97_5',
   'nominalP50',
 ];
-
-function parseSimulationInput(value: unknown): SimulationInput | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  for (const [key, isValid] of SIMULATION_INPUT_RULES) {
-    if (!isValid(value[key])) {
-      return null;
-    }
-  }
-
-  return value as unknown as SimulationInput;
-}
 
 function isYearlyPoint(value: unknown): value is YearlyPercentilePoint {
   return isRecord(value) && YEARLY_POINT_KEYS.every((key) => isFiniteNumber(value[key]));
@@ -99,10 +124,16 @@ function parseSimulationResult(value: unknown): SimulationResult | null {
     return null;
   }
 
+  const analytics = validateRecord(value.analytics, SIMULATION_ANALYTICS_RULES);
+  if (!analytics) {
+    return null;
+  }
+
   return {
     yearlySeries: value.yearlySeries,
     terminalRealMedian: value.terminalRealMedian,
     terminalNominalMedian: value.terminalNominalMedian,
+    analytics,
   };
 }
 
@@ -111,7 +142,7 @@ export function parseWorkerRequest(data: unknown): WorkerRequest | null {
     return null;
   }
 
-  const input = parseSimulationInput(data.input);
+  const input = validateRecord(data.input, SIMULATION_INPUT_RULES);
   return input ? { requestId: data.requestId, input } : null;
 }
 

@@ -20,16 +20,31 @@ export interface SimulationInput {
 
 export interface YearlyPercentilePoint {
   readonly year: number;
+  readonly realP2_5: number;
   readonly realP5: number;
   readonly realP50: number;
   readonly realP95: number;
+  readonly realP97_5: number;
   readonly nominalP50: number;
+}
+
+export interface SimulationAnalytics {
+  readonly realIrrMedian: number;
+  readonly realTwrCagrMedian: number;
+  readonly nominalTwrCagrMedian: number;
+  readonly portfolioVariance: number;
+  readonly terminalWealthVariance: number;
+  readonly maxDrawdownMedian: number;
+  readonly timeToRecoveryMedianYears: number;
+  readonly timeToRecoveryConditionalMeanYears: number | null;
+  readonly unrecoveredPathsPct: number;
 }
 
 export interface SimulationResult {
   readonly yearlySeries: readonly YearlyPercentilePoint[];
   readonly terminalRealMedian: number;
   readonly terminalNominalMedian: number;
+  readonly analytics: SimulationAnalytics;
 }
 
 export const DEFAULT_SIMULATION_INPUT: SimulationInput = {

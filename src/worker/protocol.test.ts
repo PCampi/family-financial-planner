@@ -169,6 +169,18 @@ describe('Web Worker simulation protocol', () => {
   });
 
   it('validates worker responses and discards stale requestIds', () => {
+    const validAnalytics = {
+      realIrrMedian: 0.04,
+      realTwrCagrMedian: 0.045,
+      nominalTwrCagrMedian: 0.065,
+      portfolioVariance: 0.01,
+      terminalWealthVariance: 1_000_000,
+      maxDrawdownMedian: 0.25,
+      timeToRecoveryMedianYears: Number.POSITIVE_INFINITY,
+      timeToRecoveryConditionalMeanYears: null,
+      unrecoveredPathsPct: 60,
+    };
+
     expect(parseWorkerResponse(null)).toBeNull();
     expect(parseWorkerResponse({ requestId: -1, ok: false, error: 'x' })).toBeNull();
     expect(parseWorkerResponse({ requestId: 1.5, ok: false, error: 'x' })).toBeNull();
@@ -179,23 +191,99 @@ describe('Web Worker simulation protocol', () => {
       parseWorkerResponse({
         requestId: 1,
         ok: true,
-        result: { yearlySeries: [null], terminalRealMedian: 1, terminalNominalMedian: 1 },
+        result: {
+          yearlySeries: [null],
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: validAnalytics,
+        },
       }),
     ).toBeNull();
     expect(
       parseWorkerResponse({
         requestId: 1,
         ok: true,
-        result: { yearlySeries: [], terminalRealMedian: Number.NaN, terminalNominalMedian: 1 },
+        result: {
+          yearlySeries: [],
+          terminalRealMedian: Number.NaN,
+          terminalNominalMedian: 1,
+          analytics: validAnalytics,
+        },
       }),
     ).toBeNull();
     expect(
       parseWorkerResponse({
         requestId: 1,
         ok: true,
-        result: { yearlySeries: [], terminalRealMedian: 1, terminalNominalMedian: Number.NaN },
+        result: {
+          yearlySeries: [],
+          terminalRealMedian: 1,
+          terminalNominalMedian: Number.NaN,
+          analytics: validAnalytics,
+        },
       }),
     ).toBeNull();
+
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: {
+          yearlySeries: [],
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: validAnalytics,
+        },
+      }),
+    ).not.toBeNull();
+
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: {
+          yearlySeries: [],
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: { ...validAnalytics, timeToRecoveryMedianYears: 2, timeToRecoveryConditionalMeanYears: 1.5 },
+        },
+      }),
+    ).not.toBeNull();
+
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: {
+          yearlySeries: [],
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: { ...validAnalytics, timeToRecoveryMedianYears: -1 },
+        },
+      }),
+    ).toBeNull();
+
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: {
+          yearlySeries: [],
+          terminalRealMedian: 1,
+          terminalNominalMedian: 1,
+          analytics: { ...validAnalytics, timeToRecoveryConditionalMeanYears: -0.5 },
+        },
+      }),
+    ).toBeNull();
+
+    expect(
+      parseWorkerResponse({
+        requestId: 1,
+        ok: true,
+        result: { yearlySeries: [], terminalRealMedian: 1, terminalNominalMedian: 1, analytics: null },
+      }),
+    ).toBeNull();
+
     expect(parseWorkerResponse({ requestId: 1, ok: 'yes' })).toBeNull();
 
     const stale = { requestId: 2, ok: false as const, error: 'old' };
