@@ -5,7 +5,7 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 ## Slice 0 — Tracer Bullet (`Done`)
 - **Scope:** `Lump Sum` + `Buy-and-Hold`, `Log-Normal (GBM)`, `Constant Inflation` (2%), `UCITS ETF` `PMC` & hypothetical liquidation tax (`26%` `Stocks` / `12.5%` `Bonds`, non-offsettable losses), typed Web Worker with monotonic `requestId`, URL query-parameter persistence, Italian EUR formatting (`it-IT`), `Real Wealth` 90% `Percentile Band` (`p5`–`p95`) + median chart, and Playwright Chromium E2E against `vite preview`.
 
-## Slice 1 — `Dollar-Cost Averaging` (DCA) (`In Progress`)
+## Slice 1 — `Dollar-Cost Averaging` (DCA) (`Done`)
 - **Scope:** Recurring monthly deposits (`monthlyContributionEur`), optional inflation indexing (`indexContributionsToInflation`), `€0` initial `Lump Sum` pure-DCA support, per-path monthly `cpi` tracker (creating the drop-in seam for Slice 5), weighted-average `PMC` updates on every monthly buy split by `Target Allocation`, URL persistence (`monthly`, `indexInflation`), accessible UI controls, and E2E tests.
 
 ## Slice 2 — Performance & Drawdown Analytics (`Planned`)
