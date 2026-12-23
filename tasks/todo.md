@@ -140,14 +140,14 @@ Plan: [tasks/plan.md](plan.md)
 **Description:** Build the debounced Web Worker React hook (`src/ui/useSimulation.ts`) and a minimal, unpolished Tailwind CSS + Recharts view (`src/ui/App.tsx`) with accessible inputs synced to URL query parameters, `data-sim-state` and terminal `Net Liquidatable Wealth` readouts, and a declarative `Real Wealth` 90% `Percentile Band` (`p5`–`p95`) + median (`p50`) chart.
 
 **Acceptance criteria:**
-- [ ] Accessible `<label>`-bound inputs for `Target Allocation` (`Stocks` %), `Lump Sum` (EUR), and `Time Horizon` (years) update `window.history.replaceState` and dispatch debounced runs to the Web Worker while discarding stale `requestId` replies.
-- [ ] The UI exposes `data-sim-state` (`running` | `ready` | `error`) and minimal `data-testid` readouts for terminal median `Real Wealth` and `Nominal Wealth`.
-- [ ] A declarative Recharts chart plots `Real Wealth` median (`p50`) and 90% `Percentile Band` (`p5`–`p95`) over `Time Horizon` inside a sized container.
+- [x] Accessible `<label>`-bound inputs for `Target Allocation` (`Stocks` %), `Lump Sum` (EUR), and `Time Horizon` (years) update `window.history.replaceState` and dispatch debounced runs to the Web Worker while discarding stale `requestId` replies.
+- [x] The UI exposes `data-sim-state` (`running` | `ready` | `error`) and minimal `data-testid` readouts for terminal median `Real Wealth` and `Nominal Wealth`.
+- [x] A declarative Recharts chart plots `Real Wealth` median (`p50`) and 90% `Percentile Band` (`p5`–`p95`) over `Time Horizon` inside a sized container.
 
 **Verification:**
-- [ ] Typecheck passes: `npm run typecheck`
-- [ ] Tests pass: `npm test`
-- [ ] Build succeeds: `npm run build`
+- [x] Typecheck passes: `npm run typecheck`
+- [x] Tests pass: `npm test`
+- [x] Build succeeds: `npm run build`
 - [ ] Manual check: open `npm run preview`, tweak `Target Allocation` and `Lump Sum`, verify URL updates, chart redraws, and reload restores exact values.
 
 **Dependencies:** Task 4, Task 5
@@ -163,9 +163,9 @@ Plan: [tasks/plan.md](plan.md)
 ---
 
 ## Checkpoint: After Tasks 4–6 (Vertical Slice Integrated)
-- [ ] `npm run typecheck`, `npm test`, and `npm run build` pass cleanly
+- [x] `npm run typecheck`, `npm test`, and `npm run build` pass cleanly
 - [ ] Interactive worker execution and URL persistence confirmed via `vite preview`
-- [ ] Review UI contract & accessibility hooks before locking E2E tests
+- [x] Review UI contract & accessibility hooks before locking E2E tests
 
 ---
 
