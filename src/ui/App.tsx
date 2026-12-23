@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import type {
+  InflationModel,
   RebalanceSchedule,
   ReturnModel,
   SimulationAnalytics,
@@ -32,7 +33,12 @@ import {
 } from './scenarioUrl';
 import { useSimulation } from './useSimulation';
 
-function parseBoundedInput(raw: string, min: number, max: number): number | null {
+function parseBoundedInput(
+  raw: string,
+  min: number,
+  max: number,
+  decimals = 0,
+): number | null {
   if (raw.trim() === '') {
     return null;
   }
@@ -40,7 +46,9 @@ function parseBoundedInput(raw: string, min: number, max: number): number | null
   if (!Number.isFinite(parsed)) {
     return null;
   }
-  return Math.min(max, Math.max(min, Math.round(parsed)));
+  const factor = 10 ** decimals;
+  const rounded = Math.round(parsed * factor) / factor;
+  return Math.min(max, Math.max(min, rounded));
 }
 
 const REBALANCE_LABELS: Readonly<Record<RebalanceSchedule, string>> = {
@@ -74,6 +82,18 @@ const RETURN_MODEL_OPTIONS: readonly SelectOption<ReturnModel>[] = [
   { value: 'student-t-severe', label: RETURN_MODEL_LABELS['student-t-severe'] },
 ];
 
+const INFLATION_MODEL_OPTIONS: readonly SelectOption<InflationModel>[] = [
+  { value: 'constant', label: 'Constant Inflation' },
+  { value: 'stochastic-t', label: 'Stochastic Fat-Tailed Inflation' },
+];
+
+function describeInflationModel(scenario: TracerScenario): string {
+  if (scenario.inflationModel === 'stochastic-t') {
+    return `Stochastic Fat-Tailed Inflation (2%, σ = ${scenario.inflationVolatilityPct}%)`;
+  }
+  return 'Constant Inflation (2%)';
+}
+
 function describeContributionStrategy(scenario: TracerScenario): string {
   if (scenario.lumpSumEur > 0 && scenario.monthlyContributionEur > 0) {
     return 'Lump Sum + Dollar-Cost Averaging';
@@ -91,7 +111,7 @@ interface ScenarioControlsProps {
 
 function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
   return (
-    <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-3">
+    <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
       <NumberField
         id="stocks-pct"
         label="Target Allocation (Stocks %)"
@@ -149,7 +169,27 @@ function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
         onChange={(returnModel) => onUpdate({ returnModel })}
       />
 
-      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
+      <SelectField
+        id="inflation-model"
+        label="Inflation Model"
+        value={scenario.inflationModel}
+        options={INFLATION_MODEL_OPTIONS}
+        onChange={(inflationModel) => onUpdate({ inflationModel })}
+      />
+
+      <NumberField
+        id="inflation-volatility"
+        label="Inflation Volatility (%)"
+        value={scenario.inflationVolatilityPct}
+        min={SCENARIO_BOUNDS.inflationVolatilityPct.min}
+        max={SCENARIO_BOUNDS.inflationVolatilityPct.max}
+        step={0.5}
+        decimals={1}
+        disabled={scenario.inflationModel === 'constant'}
+        onChange={(inflationVolatilityPct) => onUpdate({ inflationVolatilityPct })}
+      />
+
+      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
         <input
           id="index-inflation"
           type="checkbox"
@@ -210,11 +250,24 @@ interface NumberFieldProps {
   readonly min: number;
   readonly max: number;
   readonly step: number;
+  readonly decimals?: number;
+  readonly disabled?: boolean;
   readonly hint?: string;
   readonly onChange: (nextValue: number) => void;
 }
 
-function NumberField({ id, label, value, min, max, step, hint, onChange }: NumberFieldProps) {
+function NumberField({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  decimals = 0,
+  disabled = false,
+  hint,
+  onChange,
+}: NumberFieldProps) {
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-slate-700">
@@ -227,13 +280,14 @@ function NumberField({ id, label, value, min, max, step, hint, onChange }: Numbe
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={(event) => {
-          const next = parseBoundedInput(event.target.value, min, max);
+          const next = parseBoundedInput(event.target.value, min, max, decimals);
           if (next !== null) {
             onChange(next);
           }
         }}
-        className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+        className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-400"
       />
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
@@ -446,7 +500,7 @@ export function App() {
       <header className="mb-6 border-b border-slate-200 pb-4">
         <h1 className="text-2xl font-semibold">Family Finance Planner</h1>
         <p className="text-sm text-slate-600">
-          {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · Constant Inflation (2%) · 500 paths
+          {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · {describeInflationModel(scenario)} · 500 paths
         </p>
       </header>
 
