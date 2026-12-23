@@ -8,7 +8,7 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 ## Slice 1 — `Dollar-Cost Averaging` (DCA) (`Done`)
 - **Scope:** Recurring monthly deposits (`monthlyContributionEur`), optional inflation indexing (`indexContributionsToInflation`), `€0` initial `Lump Sum` pure-DCA support, per-path monthly `cpi` tracker (creating the drop-in seam for Slice 5), weighted-average `PMC` updates on every monthly buy split by `Target Allocation`, URL persistence (`monthly`, `indexInflation`), accessible UI controls, and E2E tests.
 
-## Slice 2 — Performance & Drawdown Analytics (`Planned`)
+## Slice 2 — Performance & Drawdown Analytics (`Done`)
 - **Scope:** `Real IRR` (money-weighted on actual cash flows), Real & Nominal `Time-Weighted CAGR (TWR)` (independent of DCA timing), `Max Drawdown`, `Time to Recovery` (censored `Infinity` median + conditional mean over recovered paths), `% Unrecovered Paths`, `Portfolio Variance`, `Terminal Wealth Variance`, and 95% `Percentile Band` (`2.5th–97.5th`).
 
 ## Slice 3 — `Cash-Flow-First Rebalancing` & Realised Rebalancing Tax (`Planned`)

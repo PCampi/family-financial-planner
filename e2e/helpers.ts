@@ -1,11 +1,13 @@
-export function parseEurText(text: string | null): number {
+export function parseItalianNumber(text: string | null): number {
   if (!text) {
-    throw new Error('Expected non-empty EUR text');
+    throw new Error('Expected non-empty numeric text');
   }
-  const digits = text.replace(/[^0-9-]/g, '');
-  const value = Number(digits);
+  const normalized = text.replace(/[^0-9,.-]/g, '').replace(/\./g, '').replace(',', '.');
+  const value = Number(normalized);
   if (!Number.isFinite(value)) {
-    throw new Error(`Could not parse EUR value from "${text}"`);
+    throw new Error(`Could not parse Italian number from "${text}"`);
   }
   return value;
 }
+
+export const parseEurText = parseItalianNumber;
