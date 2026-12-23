@@ -13,25 +13,26 @@ describe('URL query-parameter scenario persistence', () => {
     expect(parseScenarioFromSearch('')).toEqual(DEFAULT_TRACER_SCENARIO);
     expect(
       parseScenarioFromSearch(
-        '?stocks=abc&lumpSum=&monthly=NaN&indexInflation=yes&rebalance=quarterly&horizon=NaN&seed=Infinity',
+        '?stocks=abc&lumpSum=&monthly=NaN&indexInflation=yes&rebalance=quarterly&returnModel=cauchy&horizon=NaN&seed=Infinity',
       ),
     ).toEqual(DEFAULT_TRACER_SCENARIO);
   });
 
-  it('round-trips hybrid, pure DCA, and rebalancing schedules losslessly through URL search strings', () => {
+  it('round-trips hybrid, pure DCA, rebalancing schedules, and return models losslessly through URL search strings', () => {
     const hybrid = {
       stocksPct: 80,
       lumpSumEur: 250_000,
       monthlyContributionEur: 1_500,
       indexContributionsToInflation: false,
       rebalanceSchedule: 'annual' as const,
+      returnModel: 'student-t-moderate' as const,
       horizonYears: 30,
       seed: 1337,
     };
 
     const hybridSearch = serializeScenarioToSearch(hybrid);
     expect(hybridSearch).toBe(
-      '?stocks=80&lumpSum=250000&monthly=1500&indexInflation=0&rebalance=annual&horizon=30&seed=1337',
+      '?stocks=80&lumpSum=250000&monthly=1500&indexInflation=0&rebalance=annual&returnModel=student-t-moderate&horizon=30&seed=1337',
     );
     expect(parseScenarioFromSearch(hybridSearch)).toEqual(hybrid);
 
@@ -41,19 +42,25 @@ describe('URL query-parameter scenario persistence', () => {
       monthlyContributionEur: 500,
       indexContributionsToInflation: true,
       rebalanceSchedule: 'monthly' as const,
+      returnModel: 'student-t-severe' as const,
       horizonYears: 20,
       seed: 42,
     };
     const pureDcaSearch = serializeScenarioToSearch(pureDca);
     expect(pureDcaSearch).toBe(
-      '?stocks=60&lumpSum=0&monthly=500&indexInflation=1&rebalance=monthly&horizon=20&seed=42',
+      '?stocks=60&lumpSum=0&monthly=500&indexInflation=1&rebalance=monthly&returnModel=student-t-severe&horizon=20&seed=42',
     );
     expect(parseScenarioFromSearch(pureDcaSearch)).toEqual(pureDca);
+
+    expect(parseScenarioFromSearch('?returnModel=student-t-mild').returnModel).toBe(
+      'student-t-mild',
+    );
+    expect(parseScenarioFromSearch('?returnModel=gbm').returnModel).toBe('gbm');
   });
 
   it('clamps out-of-range values to safe inclusive bounds and rounds integer fields', () => {
     const belowMin = parseScenarioFromSearch(
-      '?stocks=-25&lumpSum=-10&monthly=-50&indexInflation=0&rebalance=buy-and-hold&horizon=0&seed=-7.8',
+      '?stocks=-25&lumpSum=-10&monthly=-50&indexInflation=0&rebalance=buy-and-hold&returnModel=gbm&horizon=0&seed=-7.8',
     );
     expect(belowMin).toEqual({
       stocksPct: SCENARIO_BOUNDS.stocksPct.min,
@@ -61,6 +68,7 @@ describe('URL query-parameter scenario persistence', () => {
       monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.min,
       indexContributionsToInflation: false,
       rebalanceSchedule: 'buy-and-hold',
+      returnModel: 'gbm',
       horizonYears: SCENARIO_BOUNDS.horizonYears.min,
       seed: -8,
     });
@@ -74,6 +82,7 @@ describe('URL query-parameter scenario persistence', () => {
       monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.max,
       indexContributionsToInflation: true,
       rebalanceSchedule: 'buy-and-hold',
+      returnModel: 'gbm',
       horizonYears: SCENARIO_BOUNDS.horizonYears.max,
       seed: 42,
     });
@@ -87,6 +96,7 @@ describe('URL query-parameter scenario persistence', () => {
       monthlyContributionEur: 751,
       indexContributionsToInflation: false,
       rebalanceSchedule: 'buy-and-hold',
+      returnModel: 'gbm',
       horizonYears: 15,
       seed: 10,
     });
@@ -99,6 +109,7 @@ describe('URL query-parameter scenario persistence', () => {
       monthlyContributionEur: 800,
       indexContributionsToInflation: true,
       rebalanceSchedule: 'annual',
+      returnModel: 'student-t-severe',
       horizonYears: 12,
       seed: 9,
     });
@@ -110,6 +121,7 @@ describe('URL query-parameter scenario persistence', () => {
       monthlyContributionEur: 800,
       indexContributionsToInflation: true,
       rebalanceSchedule: 'annual',
+      returnModel: 'student-t-severe',
       timeHorizonYears: 12,
       seed: 9,
     });

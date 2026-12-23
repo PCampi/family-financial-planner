@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import type {
   RebalanceSchedule,
+  ReturnModel,
   SimulationAnalytics,
   YearlyPercentilePoint,
 } from '../domain/types';
@@ -48,6 +49,31 @@ const REBALANCE_LABELS: Readonly<Record<RebalanceSchedule, string>> = {
   monthly: 'Monthly Rebalancing',
 };
 
+const RETURN_MODEL_LABELS: Readonly<Record<ReturnModel, string>> = {
+  gbm: 'Log-Normal (GBM)',
+  'student-t-mild': 'Fat-Tailed (Student-t) — Mild (ν = 10)',
+  'student-t-moderate': 'Fat-Tailed (Student-t) — Moderate (ν = 5)',
+  'student-t-severe': 'Fat-Tailed (Student-t) — Severe (ν = 3)',
+};
+
+interface SelectOption<T extends string> {
+  readonly value: T;
+  readonly label: string;
+}
+
+const REBALANCE_OPTIONS: readonly SelectOption<RebalanceSchedule>[] = [
+  { value: 'buy-and-hold', label: 'Buy-and-Hold' },
+  { value: 'annual', label: 'Annual' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
+const RETURN_MODEL_OPTIONS: readonly SelectOption<ReturnModel>[] = [
+  { value: 'gbm', label: RETURN_MODEL_LABELS.gbm },
+  { value: 'student-t-mild', label: RETURN_MODEL_LABELS['student-t-mild'] },
+  { value: 'student-t-moderate', label: RETURN_MODEL_LABELS['student-t-moderate'] },
+  { value: 'student-t-severe', label: RETURN_MODEL_LABELS['student-t-severe'] },
+];
+
 function describeContributionStrategy(scenario: TracerScenario): string {
   if (scenario.lumpSumEur > 0 && scenario.monthlyContributionEur > 0) {
     return 'Lump Sum + Dollar-Cost Averaging';
@@ -65,7 +91,7 @@ interface ScenarioControlsProps {
 
 function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
   return (
-    <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
+    <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-3">
       <NumberField
         id="stocks-pct"
         label="Target Allocation (Stocks %)"
@@ -107,25 +133,23 @@ function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
         onChange={(horizonYears) => onUpdate({ horizonYears })}
       />
 
-      <div>
-        <label htmlFor="rebalance-schedule" className="block text-sm font-medium text-slate-700">
-          Rebalancing
-        </label>
-        <select
-          id="rebalance-schedule"
-          value={scenario.rebalanceSchedule}
-          onChange={(event) =>
-            onUpdate({ rebalanceSchedule: event.target.value as RebalanceSchedule })
-          }
-          className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
-        >
-          <option value="buy-and-hold">Buy-and-Hold</option>
-          <option value="annual">Annual</option>
-          <option value="monthly">Monthly</option>
-        </select>
-      </div>
+      <SelectField
+        id="rebalance-schedule"
+        label="Rebalancing"
+        value={scenario.rebalanceSchedule}
+        options={REBALANCE_OPTIONS}
+        onChange={(rebalanceSchedule) => onUpdate({ rebalanceSchedule })}
+      />
 
-      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-5">
+      <SelectField
+        id="return-model"
+        label="Return Model"
+        value={scenario.returnModel}
+        options={RETURN_MODEL_OPTIONS}
+        onChange={(returnModel) => onUpdate({ returnModel })}
+      />
+
+      <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
         <input
           id="index-inflation"
           type="checkbox"
@@ -140,6 +164,42 @@ function ScenarioControls({ scenario, onUpdate }: ScenarioControlsProps) {
         </label>
       </div>
     </section>
+  );
+}
+
+interface SelectFieldProps<T extends string> {
+  readonly id: string;
+  readonly label: string;
+  readonly value: T;
+  readonly options: readonly SelectOption<T>[];
+  readonly onChange: (nextValue: T) => void;
+}
+
+function SelectField<T extends string>({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: SelectFieldProps<T>) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -386,7 +446,7 @@ export function App() {
       <header className="mb-6 border-b border-slate-200 pb-4">
         <h1 className="text-2xl font-semibold">Family Finance Planner</h1>
         <p className="text-sm text-slate-600">
-          {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · Log-Normal (GBM) · Constant Inflation (2%) · 500 paths
+          {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · Constant Inflation (2%) · 500 paths
         </p>
       </header>
 

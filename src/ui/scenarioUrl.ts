@@ -1,6 +1,7 @@
 import {
   DEFAULT_SIMULATION_INPUT,
   type RebalanceSchedule,
+  type ReturnModel,
   type SimulationInput,
 } from '../domain/types';
 
@@ -10,6 +11,7 @@ export interface TracerScenario {
   readonly monthlyContributionEur: number;
   readonly indexContributionsToInflation: boolean;
   readonly rebalanceSchedule: RebalanceSchedule;
+  readonly returnModel: ReturnModel;
   readonly horizonYears: number;
   readonly seed: number;
 }
@@ -27,9 +29,23 @@ export const DEFAULT_TRACER_SCENARIO: TracerScenario = {
   monthlyContributionEur: DEFAULT_SIMULATION_INPUT.monthlyContributionEur,
   indexContributionsToInflation: DEFAULT_SIMULATION_INPUT.indexContributionsToInflation,
   rebalanceSchedule: DEFAULT_SIMULATION_INPUT.rebalanceSchedule,
+  returnModel: DEFAULT_SIMULATION_INPUT.returnModel,
   horizonYears: DEFAULT_SIMULATION_INPUT.timeHorizonYears,
   seed: DEFAULT_SIMULATION_INPUT.seed,
 };
+
+const REBALANCE_VALUES: ReadonlySet<RebalanceSchedule> = new Set([
+  'buy-and-hold',
+  'annual',
+  'monthly',
+]);
+
+const RETURN_MODEL_VALUES: ReadonlySet<ReturnModel> = new Set([
+  'gbm',
+  'student-t-mild',
+  'student-t-moderate',
+  'student-t-severe',
+]);
 
 function parseIntegerParam(
   params: URLSearchParams,
@@ -48,12 +64,17 @@ function parseBooleanParam(params: URLSearchParams, key: string): boolean {
   return params.get(key) === '1';
 }
 
-function parseRebalanceParam(params: URLSearchParams): RebalanceSchedule {
-  const raw = params.get('rebalance');
-  if (raw === 'annual' || raw === 'monthly' || raw === 'buy-and-hold') {
-    return raw;
+function parseEnumParam<T extends string>(
+  params: URLSearchParams,
+  key: string,
+  validValues: ReadonlySet<T>,
+  fallback: T,
+): T {
+  const raw = params.get(key);
+  if (raw !== null && validValues.has(raw as T)) {
+    return raw as T;
   }
-  return DEFAULT_TRACER_SCENARIO.rebalanceSchedule;
+  return fallback;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -79,7 +100,18 @@ export function parseScenarioFromSearch(search: string): TracerScenario {
     SCENARIO_BOUNDS.monthlyContributionEur.max,
   );
   const indexContributionsToInflation = parseBooleanParam(params, 'indexInflation');
-  const rebalanceSchedule = parseRebalanceParam(params);
+  const rebalanceSchedule = parseEnumParam(
+    params,
+    'rebalance',
+    REBALANCE_VALUES,
+    DEFAULT_TRACER_SCENARIO.rebalanceSchedule,
+  );
+  const returnModel = parseEnumParam(
+    params,
+    'returnModel',
+    RETURN_MODEL_VALUES,
+    DEFAULT_TRACER_SCENARIO.returnModel,
+  );
   const horizonYears = clamp(
     parseIntegerParam(params, 'horizon', DEFAULT_TRACER_SCENARIO.horizonYears),
     SCENARIO_BOUNDS.horizonYears.min,
@@ -93,6 +125,7 @@ export function parseScenarioFromSearch(search: string): TracerScenario {
     monthlyContributionEur,
     indexContributionsToInflation,
     rebalanceSchedule,
+    returnModel,
     horizonYears,
     seed,
   };
@@ -105,6 +138,7 @@ export function serializeScenarioToSearch(scenario: TracerScenario): string {
     monthly: String(scenario.monthlyContributionEur),
     indexInflation: scenario.indexContributionsToInflation ? '1' : '0',
     rebalance: scenario.rebalanceSchedule,
+    returnModel: scenario.returnModel,
     horizon: String(scenario.horizonYears),
     seed: String(scenario.seed),
   });
@@ -119,6 +153,7 @@ export function scenarioToSimulationInput(scenario: TracerScenario): SimulationI
     monthlyContributionEur: scenario.monthlyContributionEur,
     indexContributionsToInflation: scenario.indexContributionsToInflation,
     rebalanceSchedule: scenario.rebalanceSchedule,
+    returnModel: scenario.returnModel,
     timeHorizonYears: scenario.horizonYears,
     seed: scenario.seed,
   };
