@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BONDS_TAX_RATES,
+  CORPORATE_BONDS_TAX_RATE,
   GOVERNMENT_BONDS_TAX_RATE,
   STOCKS_TAX_RATE,
   buyHolding,
@@ -148,5 +150,26 @@ describe('Italian UCITS ETF tax and PMC ledger', () => {
       pmc: 0,
       taxRate: GOVERNMENT_BONDS_TAX_RATE,
     });
+  });
+
+  it('exposes corporate (26%) and government (12.5%) Bonds tax profiles', () => {
+    expect(CORPORATE_BONDS_TAX_RATE).toBe(0.26);
+    expect(BONDS_TAX_RATES).toEqual({
+      government: GOVERNMENT_BONDS_TAX_RATE,
+      corporate: CORPORATE_BONDS_TAX_RATE,
+    });
+
+    const corpBonds = buyHolding(createHolding(BONDS_TAX_RATES.corporate), 100_000, 1);
+    const govBonds = buyHolding(createHolding(BONDS_TAX_RATES.government), 100_000, 1);
+    const corpLiq = calculateHypotheticalLiquidation(corpBonds, 1.2);
+    const govLiq = calculateHypotheticalLiquidation(govBonds, 1.2);
+
+    expect(corpLiq.taxEur).toBeCloseTo(5_200, 6);
+    expect(govLiq.taxEur).toBeCloseTo(2_500, 6);
+    expect(corpLiq.netEur).toBeLessThan(govLiq.netEur);
+
+    // Boundary check: exact 1e-12 unit holding stays non-zero on a 0-EUR sale (strict < epsilon)
+    const boundaryHolding = { units: 1e-12, pmc: 100, taxRate: STOCKS_TAX_RATE };
+    expect(sellHolding(boundaryHolding, 0, 100).holding.units).toBe(1e-12);
   });
 });

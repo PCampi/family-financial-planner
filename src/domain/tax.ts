@@ -1,5 +1,13 @@
 export const STOCKS_TAX_RATE = 0.26;
 export const GOVERNMENT_BONDS_TAX_RATE = 0.125;
+export const CORPORATE_BONDS_TAX_RATE = 0.26;
+
+export type BondsTaxProfile = 'government' | 'corporate';
+
+export const BONDS_TAX_RATES: Readonly<Record<BondsTaxProfile, number>> = {
+  government: GOVERNMENT_BONDS_TAX_RATE,
+  corporate: CORPORATE_BONDS_TAX_RATE,
+};
 
 const ZERO_UNITS_EPSILON = 1e-12;
 

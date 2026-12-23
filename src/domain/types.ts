@@ -6,6 +6,7 @@ import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
 export type { InflationModel } from './inflation';
 export type { RebalanceSchedule } from './rebalance';
 export type { ReturnModel } from './returns';
+export type { BondsTaxProfile } from './tax';
 
 export interface SimulationInput {
   readonly targetStocksWeight: number;
@@ -67,7 +68,7 @@ export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
   returnModel: 'gbm',
   inflationModel: 'constant',
   timeHorizonYears: 20,
-  numPaths: 500,
+  numPaths: 5_000,
   seed: 42,
   stocksExpectedReturn: 0.07,
   stocksVolatility: 0.16,

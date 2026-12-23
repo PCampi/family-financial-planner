@@ -82,6 +82,10 @@ function isNumberInRange(min: number, max: number): (value: unknown) => boolean 
   return (value) => isFiniteNumber(value) && value >= min && value <= max;
 }
 
+function isNumberGreaterThan(minExclusive: number): (value: unknown) => boolean {
+  return (value) => isFiniteNumber(value) && value > minExclusive;
+}
+
 function validateRecord<T>(value: unknown, rules: ReadonlyArray<ValidationRule<T>>): T | null {
   if (!isRecord(value)) {
     return null;
@@ -105,12 +109,12 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
   ['timeHorizonYears', isPositiveInteger],
   ['numPaths', isPositiveInteger],
   ['seed', isFiniteNumber],
-  ['stocksExpectedReturn', isFiniteNumber],
+  ['stocksExpectedReturn', isNumberGreaterThan(-1)],
   ['stocksVolatility', isNonNegativeNumber],
-  ['bondsExpectedReturn', isFiniteNumber],
+  ['bondsExpectedReturn', isNumberGreaterThan(-1)],
   ['bondsVolatility', isNonNegativeNumber],
   ['assetCorrelation', isNumberInRange(-1, 1)],
-  ['inflationRate', isFiniteNumber],
+  ['inflationRate', isNumberGreaterThan(-1)],
   ['inflationVolatility', isNonNegativeNumber],
   ['stocksTaxRate', isNumberInRange(0, 1)],
   ['bondsTaxRate', isNumberInRange(0, 1)],

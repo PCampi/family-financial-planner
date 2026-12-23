@@ -170,6 +170,35 @@ describe('Web Worker simulation protocol', () => {
         input: { ...DEFAULT_SIMULATION_INPUT, stocksExpectedReturn: Number.NaN },
       }),
     ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: {
+          ...DEFAULT_SIMULATION_INPUT,
+          stocksExpectedReturn: -0.5,
+          bondsExpectedReturn: -0.2,
+          inflationRate: -0.1,
+        },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, stocksExpectedReturn: -1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, bondsExpectedReturn: -1 },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, inflationRate: -1 },
+      }),
+    ).toBeNull();
   });
 
   it('executes valid messages into compact ok responses and catches failures into error envelopes', () => {

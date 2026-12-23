@@ -4,9 +4,11 @@ import { runSimulation } from './simulate';
 
 describe('Deterministic GBM Monte Carlo simulator', () => {
   it('produces bit-identical results for identical inputs and seeds, and diverges for different seeds', () => {
-    const first = runSimulation(DEFAULT_SIMULATION_INPUT);
-    const second = runSimulation(DEFAULT_SIMULATION_INPUT);
-    const differentSeed = runSimulation({ ...DEFAULT_SIMULATION_INPUT, seed: 99 });
+    expect(DEFAULT_SIMULATION_INPUT.numPaths).toBe(5_000);
+    const fastDefault = { ...DEFAULT_SIMULATION_INPUT, numPaths: 500 };
+    const first = runSimulation(fastDefault);
+    const second = runSimulation(fastDefault);
+    const differentSeed = runSimulation({ ...fastDefault, seed: 99 });
 
     expect(first).toEqual(second);
     expect(first.terminalRealMedian).not.toBe(differentSeed.terminalRealMedian);
