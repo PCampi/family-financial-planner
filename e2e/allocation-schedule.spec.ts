@@ -12,12 +12,23 @@ test.describe('Slice 7: Multi-Period Allocation Schedule & Allocation-over-Time 
     const wealthChart = page.getByTestId('wealth-chart');
     const allocationChart = page.getByTestId('allocation-chart');
 
-    // AllocationChart is always visible below WealthChart; WealthChart stays clean with no overlay
+    // WealthChart and AllocationChart render below controls and above numeric results; WealthChart stays clean with no overlay
     await expect(allocationChart).toBeVisible();
     await expect(wealthChart.locator('svg path.recharts-area-area')).toHaveCount(4);
     await expect(wealthChart.locator('svg path.recharts-line-curve')).toHaveCount(1);
     await expect(allocationChart.locator('svg path.recharts-area-area')).toHaveCount(2);
     await expect(allocationChart.locator('svg path.recharts-line-curve')).toHaveCount(1);
+
+    const resetBox = await page.getByRole('button', { name: 'Reset Defaults' }).boundingBox();
+    const wealthChartBox = await wealthChart.boundingBox();
+    const allocationChartBox = await allocationChart.boundingBox();
+    const terminalRealBox = await page.getByTestId('terminal-real-median').boundingBox();
+    const realIrrBox = await page.getByTestId('metric-real-irr').boundingBox();
+    expect(resetBox && wealthChartBox && allocationChartBox && terminalRealBox && realIrrBox).toBeTruthy();
+    expect(wealthChartBox!.y).toBeGreaterThan(resetBox!.y);
+    expect(allocationChartBox!.y).toBeGreaterThan(wealthChartBox!.y);
+    expect(terminalRealBox!.y).toBeGreaterThan(allocationChartBox!.y);
+    expect(realIrrBox!.y).toBeGreaterThan(terminalRealBox!.y);
 
     // Add second and third periods
     await page.getByRole('button', { name: '+ Add Allocation Period' }).click();

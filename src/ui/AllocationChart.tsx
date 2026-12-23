@@ -31,7 +31,7 @@ export function AllocationChart({ yearlyAllocation }: AllocationChartProps) {
   return (
     <div
       data-testid="allocation-chart"
-      className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-xs"
+      className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-slate-700">

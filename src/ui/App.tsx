@@ -644,6 +644,11 @@ function SimulationResults({ status, result, error }: SimulationResultsProps) {
         </p>
       )}
 
+      <div className="mb-6 space-y-6">
+        <WealthChart yearlySeries={result?.yearlySeries ?? []} />
+        <AllocationChart yearlyAllocation={result?.yearlyAllocation ?? []} />
+      </div>
+
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <MetricCard
           label="Terminal Median Real Wealth (Net Liquidatable)"
@@ -660,10 +665,6 @@ function SimulationResults({ status, result, error }: SimulationResultsProps) {
       </div>
 
       <AnalyticsPanel analytics={result?.analytics ?? null} />
-
-      <WealthChart yearlySeries={result?.yearlySeries ?? []} />
-
-      <AllocationChart yearlyAllocation={result?.yearlyAllocation ?? []} />
     </section>
   );
 }
