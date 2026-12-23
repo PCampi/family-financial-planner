@@ -4,6 +4,7 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 
 ## Read Before Acting
 
+- **Serena**: Before exploring or editing code, call Serena's `initial_instructions` (for the manual and session ID) and `activate_project` for this repository, then use Serena for code navigation and edits.
 - [GLOSSARY.md](GLOSSARY.md) — **Vocabulary**: read before naming types, fields, metrics, or UI labels, and update inline when domain terms change.
 - [docs/adr/0001-italian-ucits-etf-tax-model.md](docs/adr/0001-italian-ucits-etf-tax-model.md) — **Tax Model**: read before touching capital gains tax, `PMC` cost basis, taxable rebalancing sales, or `Net Liquidatable Wealth` liquidation.
 - [docs/adr/0002-client-side-web-worker-simulation.md](docs/adr/0002-client-side-web-worker-simulation.md) — **Architecture**: read before changing simulation execution, worker messaging, persistence, or adding runtime dependencies.
