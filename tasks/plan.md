@@ -66,29 +66,29 @@ Task 1: Project toolchain scaffold (Vite, TS, React, Tailwind, Recharts, Vitest)
 Tasks and full acceptance criteria are tracked in [tasks/todo.md](todo.md).
 
 ### Phase 1: Foundation & Domain Core
-- [ ] Task 1: Bootstrap project toolchain scaffold
-- [ ] Task 2: Implement Italian UCITS ETF tax ledger
-- [ ] Task 3: Implement deterministic GBM Monte Carlo simulator
+- [x] Task 1: Bootstrap project toolchain scaffold
+- [x] Task 2: Implement Italian UCITS ETF tax ledger
+- [x] Task 3: Implement deterministic GBM Monte Carlo simulator
 
 ### Checkpoint: Domain Foundation
-- [ ] `npm run typecheck` and `npm test` pass with zero errors
-- [ ] `src/domain/` has zero runtime dependencies and verifies ADR 0001 + determinism invariants
+- [x] `npm run typecheck` and `npm test` pass with zero errors
+- [x] `src/domain/` has zero runtime dependencies and verifies ADR 0001 + determinism invariants
 
 ### Phase 2: Worker Bridge & Minimal UI
-- [ ] Task 4: Implement typed Web Worker simulation bridge
-- [ ] Task 5: Implement URL query-parameter scenario state
-- [ ] Task 6: Build minimal tracer-bullet UI wired to worker
+- [x] Task 4: Implement typed Web Worker simulation bridge
+- [x] Task 5: Implement URL query-parameter scenario state
+- [x] Task 6: Build minimal tracer-bullet UI wired to worker
 
 ### Checkpoint: Vertical Slice Integrated
-- [ ] `npm run typecheck`, `npm test`, and `npm run build` succeed cleanly
-- [ ] Manual smoke check confirms slider/input edits update URL, run worker off-thread, and redraw Recharts
+- [x] `npm run typecheck`, `npm test`, and `npm run build` succeed cleanly
+- [x] Manual smoke check confirms slider/input edits update URL, run worker off-thread, and redraw Recharts
 
 ### Phase 3: End-to-End Verification
-- [ ] Task 7: Add Playwright E2E suite against production build
+- [x] Task 7: Add Playwright E2E suite against production build
 
 ### Checkpoint: Complete
-- [ ] `npm run check` (`typecheck` + `test` + `test:e2e`) passes cleanly
-- [ ] All acceptance criteria met on `feat/tracer-bullet` and ready for review
+- [x] `npm run check` (`typecheck` + `test` + `test:e2e`) passes cleanly
+- [x] All acceptance criteria met on `feat/tracer-bullet` and ready for review
 
 ## Risks and Mitigations
 

@@ -148,7 +148,7 @@ Plan: [tasks/plan.md](plan.md)
 - [x] Typecheck passes: `npm run typecheck`
 - [x] Tests pass: `npm test`
 - [x] Build succeeds: `npm run build`
-- [ ] Manual check: open `npm run preview`, tweak `Target Allocation` and `Lump Sum`, verify URL updates, chart redraws, and reload restores exact values.
+- [x] Manual check: open `npm run preview`, tweak `Target Allocation` and `Lump Sum`, verify URL updates, chart redraws, and reload restores exact values.
 
 **Dependencies:** Task 4, Task 5
 
@@ -164,7 +164,7 @@ Plan: [tasks/plan.md](plan.md)
 
 ## Checkpoint: After Tasks 4–6 (Vertical Slice Integrated)
 - [x] `npm run typecheck`, `npm test`, and `npm run build` pass cleanly
-- [ ] Interactive worker execution and URL persistence confirmed via `vite preview`
+- [x] Interactive worker execution and URL persistence confirmed via `vite preview`
 - [x] Review UI contract & accessibility hooks before locking E2E tests
 
 ---
@@ -174,12 +174,12 @@ Plan: [tasks/plan.md](plan.md)
 **Description:** Configure Playwright (Chromium) against `vite preview` of the production build (`dist/`), wire `test:e2e` and `check` scripts into `package.json`, and add `e2e/tracer-bullet.spec.ts` verifying real Web Worker execution, Recharts SVG rendering, URL persistence across reloads, and independent economic invariants.
 
 **Acceptance criteria:**
-- [ ] `playwright.config.ts` builds and serves `dist/` via `vite preview`, and `package.json` defines `test:e2e` and `check` (`typecheck` + `test` + `test:e2e`).
-- [ ] E2E test verifies `data-sim-state="ready"`, non-empty Recharts SVG chart paths, `Real Wealth < Nominal Wealth` under positive inflation, and exact 2x linear scaling when doubling `Lump Sum` via the accessible input.
-- [ ] E2E test verifies editing inputs updates URL query parameters and `page.reload()` restores both inputs and identical terminal wealth outputs.
+- [x] `playwright.config.ts` builds and serves `dist/` via `vite preview`, and `package.json` defines `test:e2e` and `check` (`typecheck` + `test` + `test:e2e`).
+- [x] E2E test verifies `data-sim-state="ready"`, non-empty Recharts SVG chart paths, `Real Wealth < Nominal Wealth` under positive inflation, and exact 2x linear scaling when doubling `Lump Sum` via the accessible input.
+- [x] E2E test verifies editing inputs updates URL query parameters and `page.reload()` restores both inputs and identical terminal wealth outputs.
 
 **Verification:**
-- [ ] Full gate passes: `npm run check`
+- [x] Full gate passes: `npm run check`
 
 **Dependencies:** Task 6
 
@@ -193,6 +193,6 @@ Plan: [tasks/plan.md](plan.md)
 ---
 
 ## Checkpoint: After Task 7 (Complete)
-- [ ] `npm run check` (`typecheck`, `test`, and `test:e2e`) passes with zero errors
-- [ ] All acceptance criteria met on `feat/tracer-bullet`
+- [x] `npm run check` (`typecheck`, `test`, and `test:e2e`) passes with zero errors
+- [x] All acceptance criteria met on `feat/tracer-bullet`
 - [ ] Review end-to-end tracer bullet with human before merging or expanding v1 features
