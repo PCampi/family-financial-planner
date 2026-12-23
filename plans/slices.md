@@ -20,5 +20,5 @@ Ordered vertical slices from domain engine (`src/domain/`) through Web Worker (`
 ## Slice 5 — `Stochastic Fat-Tailed Inflation` (`Done`)
 - **Scope:** Mean-reverting AR(1) inflation process around target `Inflation Rate` driven by variance-matched Student-t shocks (`Inflation Volatility` parameter), plugging directly into Slice 1's per-path monthly `cpi` tracker.
 
-## Slice 6 — Remaining Market/Tax Controls & Scale (`Planned`)
+## Slice 6 — Remaining Market/Tax Controls & Scale (`Done`)
 - **Scope:** Expose `Stocks`/`Bonds` expected returns & `Volatility`, `Asset Correlation`, `Inflation Rate`, corporate vs government `Bonds` (`26%` / `12.5%`) scenario tax toggle, simulation path count (`5,000–25,000` paths), and UI polish.
