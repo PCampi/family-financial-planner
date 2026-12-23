@@ -85,6 +85,30 @@ describe('Web Worker simulation protocol', () => {
     expect(
       parseWorkerRequest({
         requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, returnModel: 'student-t-mild' },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, returnModel: 'student-t-moderate' },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, returnModel: 'student-t-severe' },
+      }),
+    ).not.toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
+        input: { ...DEFAULT_SIMULATION_INPUT, returnModel: 'cauchy' },
+      }),
+    ).toBeNull();
+    expect(
+      parseWorkerRequest({
+        requestId: 1,
         input: { ...DEFAULT_SIMULATION_INPUT, indexContributionsToInflation: 'true' },
       }),
     ).toBeNull();

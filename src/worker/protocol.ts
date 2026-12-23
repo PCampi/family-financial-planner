@@ -1,6 +1,7 @@
 import { runSimulation } from '../domain/simulate';
 import type {
   RebalanceSchedule,
+  ReturnModel,
   SimulationAnalytics,
   SimulationInput,
   SimulationResult,
@@ -40,12 +41,19 @@ const VALID_REBALANCE_SCHEDULES: ReadonlySet<string> = new Set<RebalanceSchedule
   'monthly',
 ]);
 
+const VALID_RETURN_MODELS: ReadonlySet<string> = new Set<ReturnModel>([
+  'gbm',
+  'student-t-mild',
+  'student-t-moderate',
+  'student-t-severe',
+]);
+
 function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
 
-function isRebalanceSchedule(value: unknown): value is RebalanceSchedule {
-  return typeof value === 'string' && VALID_REBALANCE_SCHEDULES.has(value);
+function isOneOf(validValues: ReadonlySet<string>): (value: unknown) => boolean {
+  return (value) => typeof value === 'string' && validValues.has(value);
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
@@ -85,7 +93,8 @@ const SIMULATION_INPUT_RULES: ReadonlyArray<ValidationRule<SimulationInput>> = [
   ['initialLumpSumEur', isNonNegativeNumber],
   ['monthlyContributionEur', isNonNegativeNumber],
   ['indexContributionsToInflation', isBoolean],
-  ['rebalanceSchedule', isRebalanceSchedule],
+  ['rebalanceSchedule', isOneOf(VALID_REBALANCE_SCHEDULES)],
+  ['returnModel', isOneOf(VALID_RETURN_MODELS)],
   ['timeHorizonYears', isPositiveInteger],
   ['numPaths', isPositiveInteger],
   ['seed', isFiniteNumber],

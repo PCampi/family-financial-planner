@@ -1,7 +1,9 @@
 import type { RebalanceSchedule } from './rebalance';
+import type { ReturnModel } from './returns';
 import { GOVERNMENT_BONDS_TAX_RATE, STOCKS_TAX_RATE } from './tax';
 
 export type { RebalanceSchedule } from './rebalance';
+export type { ReturnModel } from './returns';
 
 export interface SimulationInput {
   readonly targetStocksWeight: number;
@@ -9,6 +11,7 @@ export interface SimulationInput {
   readonly monthlyContributionEur: number;
   readonly indexContributionsToInflation: boolean;
   readonly rebalanceSchedule: RebalanceSchedule;
+  readonly returnModel: ReturnModel;
   readonly timeHorizonYears: number;
   readonly numPaths: number;
   readonly seed: number;
@@ -57,6 +60,7 @@ export const DEFAULT_SIMULATION_INPUT: SimulationInput = {
   monthlyContributionEur: 0,
   indexContributionsToInflation: false,
   rebalanceSchedule: 'buy-and-hold',
+  returnModel: 'gbm',
   timeHorizonYears: 20,
   numPaths: 500,
   seed: 42,

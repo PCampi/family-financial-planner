@@ -13,6 +13,7 @@ import {
   routeCashFlowFirstDeposit,
   shouldRebalanceAtMonth,
 } from './rebalance';
+import { sampleAssetShocks } from './returns';
 import {
   calculatePortfolioNetLiquidatableWealth,
   createHolding,
@@ -141,9 +142,13 @@ function simulateSinglePath(
         bondsHolding = rebalanced.bondsHolding;
       }
 
-      const [z1, z2] = prng.nextStandardNormalPair();
-      const bondsShock = input.assetCorrelation * z1 + constants.corrComplement * z2;
-      stocksPrice *= Math.exp(constants.stocksGbm.drift + constants.stocksGbm.diffusion * z1);
+      const [stocksShock, bondsShock] = sampleAssetShocks(
+        input.returnModel,
+        input.assetCorrelation,
+        constants.corrComplement,
+        prng,
+      );
+      stocksPrice *= Math.exp(constants.stocksGbm.drift + constants.stocksGbm.diffusion * stocksShock);
       bondsPrice *= Math.exp(constants.bondsGbm.drift + constants.bondsGbm.diffusion * bondsShock);
       cpi *= constants.monthlyInflationFactor;
 

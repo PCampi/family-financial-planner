@@ -541,4 +541,122 @@ describe('Deterministic GBM Monte Carlo simulator', () => {
       4,
     );
   });
+
+  it('integrates variance-matched Fat-Tailed (Student-t) presets with zero-vol invariance, preserved portfolio variance, thicker tails, and degree-1 scaling', () => {
+    expect(DEFAULT_SIMULATION_INPUT.returnModel).toBe('gbm');
+
+    // 1) Zero-volatility invariance: Student-t shocks only scale diffusion, never drift
+    const zeroVolBase = {
+      ...DEFAULT_SIMULATION_INPUT,
+      stocksVolatility: 0,
+      bondsVolatility: 0,
+      numPaths: 5,
+      timeHorizonYears: 10,
+    };
+    const zeroVolGbm = runSimulation({ ...zeroVolBase, returnModel: 'gbm' });
+    for (const preset of ['student-t-mild', 'student-t-moderate', 'student-t-severe'] as const) {
+      const zeroVolT = runSimulation({ ...zeroVolBase, returnModel: preset });
+      expect(zeroVolT.terminalRealMedian).toBeCloseTo(zeroVolGbm.terminalRealMedian, 8);
+      expect(zeroVolT.analytics.realTwrCagrMedian).toBeCloseTo(
+        zeroVolGbm.analytics.realTwrCagrMedian,
+        8,
+      );
+    }
+
+    // 2) Deterministic reproducibility, preserved theoretical Portfolio Variance, and thicker tail risk under Severe vs GBM
+    const mcBase = {
+      ...DEFAULT_SIMULATION_INPUT,
+      targetStocksWeight: 0.6,
+      assetCorrelation: 0.0,
+      numPaths: 2_000,
+      timeHorizonYears: 15,
+      seed: 777,
+    };
+    const gbm = runSimulation({ ...mcBase, returnModel: 'gbm' });
+    const mild = runSimulation({ ...mcBase, returnModel: 'student-t-mild' });
+    const moderate = runSimulation({ ...mcBase, returnModel: 'student-t-moderate' });
+    const severeA = runSimulation({ ...mcBase, returnModel: 'student-t-severe' });
+    const severeB = runSimulation({ ...mcBase, returnModel: 'student-t-severe' });
+
+    expect(severeA).toEqual(severeB);
+    expect(mild.analytics.portfolioVariance).toBe(gbm.analytics.portfolioVariance);
+    expect(moderate.analytics.portfolioVariance).toBe(gbm.analytics.portfolioVariance);
+    expect(severeA.analytics.portfolioVariance).toBe(gbm.analytics.portfolioVariance);
+
+    for (const res of [mild, moderate, severeA]) {
+      expect(Number.isFinite(res.terminalRealMedian)).toBe(true);
+      expect(res.terminalRealMedian).toBeGreaterThan(0);
+      expect(Number.isFinite(res.analytics.terminalWealthVariance)).toBe(true);
+    }
+
+    // Heavier common-gamma tails increase terminal wealth dispersion while remaining finite and distinct from GBM
+    expect(severeA.terminalRealMedian).not.toBeCloseTo(gbm.terminalRealMedian, 0);
+    expect(severeA.analytics.terminalWealthVariance).toBeGreaterThan(
+      gbm.analytics.terminalWealthVariance,
+    );
+
+    // 3) Exact injected-PRNG check confirms simulateSinglePath applies common-gamma Student-t shocks to both assets
+    const singleMonthUniforms = [0.25];
+    const singleMonthNormals: readonly (readonly [number, number])[] = [
+      [-1.0, 0.5],
+      [0.5, 0.0],
+    ];
+    let uIdx = 0;
+    let nIdx = 0;
+    const repeatingPrng = {
+      nextUniform: () => singleMonthUniforms[uIdx++ % singleMonthUniforms.length]!,
+      nextStandardNormalPair: () => singleMonthNormals[nIdx++ % singleMonthNormals.length]!,
+    };
+    const exactTInput = {
+      ...DEFAULT_SIMULATION_INPUT,
+      returnModel: 'student-t-severe' as const,
+      targetStocksWeight: 0.5,
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 0,
+      timeHorizonYears: 1,
+      numPaths: 1,
+      stocksExpectedReturn: 0.08,
+      stocksVolatility: 0.2,
+      bondsExpectedReturn: 0.04,
+      bondsVolatility: 0.1,
+      assetCorrelation: 0.5,
+      inflationRate: 0,
+      stocksTaxRate: 0,
+      bondsTaxRate: 0,
+    };
+    const exactTResult = runSimulation(exactTInput, repeatingPrng);
+    const chi3 = -2 * Math.log(0.25) + 0.5 * 0.5;
+    const tScale = Math.sqrt((3 - 2) / chi3);
+    const sShock = -1.0 * tScale;
+    const bShock = (0.5 * -1.0 + Math.sqrt(0.75) * 0.5) * tScale;
+    const sMonthly = Math.exp(
+      (Math.log(1.08) - 0.5 * 0.2 * 0.2) / 12 + (0.2 / Math.sqrt(12)) * sShock,
+    );
+    const bMonthly = Math.exp(
+      (Math.log(1.04) - 0.5 * 0.1 * 0.1) / 12 + (0.1 / Math.sqrt(12)) * bShock,
+    );
+    const expectedTerminal = 50_000 * sMonthly ** 12 + 50_000 * bMonthly ** 12;
+    expect(exactTResult.terminalRealMedian).toBeCloseTo(expectedTerminal, 6);
+
+    // 4) Linear degree-1 wealth scaling holds under Fat-Tailed (Student-t) + DCA + Annual rebalancing
+    const fatBase = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      returnModel: 'student-t-severe',
+      initialLumpSumEur: 50_000,
+      monthlyContributionEur: 500,
+      rebalanceSchedule: 'annual',
+      numPaths: 50,
+      timeHorizonYears: 5,
+    });
+    const fatDoubled = runSimulation({
+      ...DEFAULT_SIMULATION_INPUT,
+      returnModel: 'student-t-severe',
+      initialLumpSumEur: 100_000,
+      monthlyContributionEur: 1_000,
+      rebalanceSchedule: 'annual',
+      numPaths: 50,
+      timeHorizonYears: 5,
+    });
+    expect(fatDoubled.terminalRealMedian).toBeCloseTo(fatBase.terminalRealMedian * 2, 4);
+  });
 });
