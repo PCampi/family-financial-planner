@@ -18,8 +18,11 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 ## Engineering Standards
 
 - **Functional style**: Prefer pure functions, plain immutable data types, and function composition over classes and mutable object-oriented state.
+- **Clear interfaces**: Keep module and function boundaries explicit, minimal, and strongly typed so callers depend only on narrow contracts rather than internal details.
 - **Test-gated delivery**: Every production code change requires automated tests (unit, integration, or end-to-end) verifying observable behaviour and domain invariants against independently derived expectations — avoid tautological tests that mirror implementation logic.
 - **Type-check gate**: TypeScript type checking must pass with zero errors before shipping any change.
+- **Atomic commits**: Make each commit a complete, independently deployable functional change with all checks passing.
+- **Conventional Commits**: Use Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`); prefer a title-only message and add a body only when explaining complex or non-obvious changes.
 
 ## Verification Commands
 
