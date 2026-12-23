@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   Area,
   CartesianGrid,
@@ -28,8 +28,8 @@ import {
   formatInteger,
   formatPercent,
   formatPortfolioVariance,
+  formatPrimaryMetrics,
   formatRecoveryYears,
-  formatSharePct,
   formatTerminalWealthVariance,
 } from './format';
 import { NumberField } from './NumberField';
@@ -419,25 +419,97 @@ const STATUS_BADGE_LABELS: Readonly<Record<SimulationStatus, string>> = {
   error: 'Error',
 };
 
+const METRIC_VALUE_CLASSES: Readonly<Record<'lg' | 'md', string>> = {
+  lg: 'mt-1 text-2xl font-semibold text-slate-900',
+  md: 'mt-1 text-lg font-semibold text-slate-900',
+};
+
+const RESULTS_OPACITY_CLASSES: Readonly<Record<SimulationStatus, string>> = {
+  running: 'opacity-65 transition-opacity',
+  ready: 'transition-opacity',
+  error: 'transition-opacity',
+};
+
+const EMPTY_RESULT_VIEW = {
+  yearlySeries: [],
+  yearlyAllocation: [],
+  analytics: null,
+} as const;
+
 interface MetricCardProps {
   readonly label: string;
   readonly value: string;
   readonly testId: string;
   readonly size?: 'lg' | 'md';
+  readonly subtext?: ReactNode;
 }
 
-function MetricCard({ label, value, testId, size = 'md' }: MetricCardProps) {
-  const valueClass =
-    size === 'lg'
-      ? 'mt-1 text-2xl font-semibold text-slate-900'
-      : 'mt-1 text-lg font-semibold text-slate-900';
-
+function MetricCard({ label, value, testId, size = 'md', subtext }: MetricCardProps) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
       <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <p data-testid={testId} className={valueClass}>
+      <p data-testid={testId} className={METRIC_VALUE_CLASSES[size]}>
         {value}
       </p>
+      {subtext && <p className="mt-1 text-xs text-slate-500">{subtext}</p>}
+    </div>
+  );
+}
+
+interface PrimaryMetricsPanelProps {
+  readonly result: SimulationResult | null;
+}
+
+function PrimaryMetricsPanel({ result }: PrimaryMetricsPanelProps) {
+  const metrics = formatPrimaryMetrics(result);
+
+  return (
+    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <MetricCard
+        label="Terminal Median Real Wealth (Net Liquidatable)"
+        value={metrics.realWealth}
+        testId="terminal-real-median"
+        size="lg"
+        subtext={
+          <>
+            Nominal:{' '}
+            <span data-testid="terminal-nominal-median" className="font-medium text-slate-700">
+              {metrics.nominalWealth}
+            </span>
+          </>
+        }
+      />
+      <MetricCard
+        label="Max Drawdown (Real TWR Median)"
+        value={metrics.maxDrawdown}
+        testId="metric-max-drawdown"
+        size="lg"
+      />
+      <MetricCard
+        label="Time to Recovery — Median (All Paths)"
+        value={metrics.recoveryMedian}
+        testId="metric-recovery-median"
+        size="lg"
+        subtext={
+          <>
+            p90:{' '}
+            <span data-testid="metric-recovery-p90" className="font-medium text-slate-700">
+              {metrics.recoveryP90}
+            </span>
+            {' · '}
+            p95:{' '}
+            <span data-testid="metric-recovery-p95" className="font-medium text-slate-700">
+              {metrics.recoveryP95}
+            </span>
+          </>
+        }
+      />
+      <MetricCard
+        label="% Unrecovered Paths"
+        value={metrics.unrecoveredPct}
+        testId="metric-unrecovered-pct"
+        size="lg"
+      />
     </div>
   );
 }
@@ -452,7 +524,7 @@ interface AnalyticsItem {
   readonly format: (analytics: SimulationAnalytics) => string;
 }
 
-const ANALYTICS_ITEMS: readonly AnalyticsItem[] = [
+const SECONDARY_ANALYTICS_ITEMS: readonly AnalyticsItem[] = [
   { label: 'Real IRR (Median)', testId: 'metric-real-irr', format: (a) => formatPercent(a.realIrrMedian) },
   {
     label: 'Real Time-Weighted CAGR (TWR)',
@@ -465,24 +537,9 @@ const ANALYTICS_ITEMS: readonly AnalyticsItem[] = [
     format: (a) => formatPercent(a.nominalTwrCagrMedian),
   },
   {
-    label: 'Max Drawdown (Real TWR Median)',
-    testId: 'metric-max-drawdown',
-    format: (a) => formatPercent(a.maxDrawdownMedian),
-  },
-  {
-    label: 'Time to Recovery (Censored Median)',
-    testId: 'metric-recovery-median',
-    format: (a) => formatRecoveryYears(a.timeToRecoveryMedianYears),
-  },
-  {
     label: 'Time to Recovery (Recovered Mean)',
     testId: 'metric-recovery-mean',
     format: (a) => formatRecoveryYears(a.timeToRecoveryConditionalMeanYears),
-  },
-  {
-    label: '% Unrecovered Paths',
-    testId: 'metric-unrecovered-pct',
-    format: (a) => formatSharePct(a.unrecoveredPathsPct),
   },
   {
     label: 'Portfolio Variance (Annualised)',
@@ -499,7 +556,7 @@ const ANALYTICS_ITEMS: readonly AnalyticsItem[] = [
 function AnalyticsPanel({ analytics }: AnalyticsPanelProps) {
   return (
     <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {ANALYTICS_ITEMS.map((item) => (
+      {SECONDARY_ANALYTICS_ITEMS.map((item) => (
         <MetricCard
           key={item.testId}
           label={item.label}
@@ -631,40 +688,32 @@ interface SimulationResultsProps {
   readonly error: string | null;
 }
 
-function SimulationResults({ status, result, error }: SimulationResultsProps) {
+function ErrorAlert({ error }: { readonly error: string | null }) {
+  if (!error) {
+    return null;
+  }
   return (
-    <section
-      data-sim-state={status}
-      aria-live="polite"
-      className={status === 'running' ? 'opacity-65 transition-opacity' : 'transition-opacity'}
-    >
-      {error && (
-        <p role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-          {error}
-        </p>
-      )}
+    <p role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+      {error}
+    </p>
+  );
+}
+
+function SimulationResults({ status, result, error }: SimulationResultsProps) {
+  const view = result ?? EMPTY_RESULT_VIEW;
+
+  return (
+    <section data-sim-state={status} aria-live="polite" className={RESULTS_OPACITY_CLASSES[status]}>
+      <ErrorAlert error={error} />
 
       <div className="mb-6 space-y-6">
-        <WealthChart yearlySeries={result?.yearlySeries ?? []} />
-        <AllocationChart yearlyAllocation={result?.yearlyAllocation ?? []} />
+        <WealthChart yearlySeries={view.yearlySeries} />
+        <AllocationChart yearlyAllocation={view.yearlyAllocation} />
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <MetricCard
-          label="Terminal Median Real Wealth (Net Liquidatable)"
-          value={result ? formatEur(result.terminalRealMedian) : '—'}
-          testId="terminal-real-median"
-          size="lg"
-        />
-        <MetricCard
-          label="Terminal Median Nominal Wealth (Net Liquidatable)"
-          value={result ? formatEur(result.terminalNominalMedian) : '—'}
-          testId="terminal-nominal-median"
-          size="lg"
-        />
-      </div>
+      <PrimaryMetricsPanel result={result} />
 
-      <AnalyticsPanel analytics={result?.analytics ?? null} />
+      <AnalyticsPanel analytics={view.analytics} />
     </section>
   );
 }

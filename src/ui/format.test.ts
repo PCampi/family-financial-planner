@@ -8,6 +8,7 @@ import {
   formatInteger,
   formatPercent,
   formatPortfolioVariance,
+  formatPrimaryMetrics,
   formatRecoveryYears,
   formatSharePct,
   formatTerminalWealthVariance,
@@ -90,5 +91,36 @@ describe('Italian EUR currency and analytics formatting', () => {
     expect(formatAllocationTooltip(40, 0)).toEqual(['40%', '0']);
     expect(formatAllocationTooltip(40, undefined)).toEqual(['40%', '']);
     expect(formatAllocationTooltip('bad', 'Stocks')).toBeNull();
+  });
+
+  it('formats primary summary metrics for null, finite, and censored recovery results', () => {
+    expect(formatPrimaryMetrics(null)).toEqual({
+      realWealth: '—',
+      nominalWealth: '—',
+      maxDrawdown: '—',
+      recoveryMedian: '—',
+      recoveryP90: '—',
+      recoveryP95: '—',
+      unrecoveredPct: '—',
+    });
+
+    const formatted = formatPrimaryMetrics({
+      terminalRealMedian: 245_120,
+      terminalNominalMedian: 364_230,
+      analytics: {
+        maxDrawdownMedian: 0.215,
+        timeToRecoveryMedianYears: 1.5,
+        timeToRecoveryP90Years: 6.2,
+        timeToRecoveryP95Years: Number.POSITIVE_INFINITY,
+        unrecoveredPathsPct: 7.5,
+      },
+    });
+    expect(normalizeSpaces(formatted.realWealth)).toBe('245.120 €');
+    expect(normalizeSpaces(formatted.nominalWealth)).toBe('364.230 €');
+    expect(formatted.maxDrawdown).toBe('21,50%');
+    expect(formatted.recoveryMedian).toBe('1,5 yr');
+    expect(formatted.recoveryP90).toBe('6,2 yr');
+    expect(formatted.recoveryP95).toBe('Unrecovered');
+    expect(formatted.unrecoveredPct).toBe('7,5%');
   });
 });
