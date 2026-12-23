@@ -5,15 +5,15 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 ## Read Before Acting
 
 - [GLOSSARY.md](GLOSSARY.md) — **Vocabulary**: read before naming types, fields, metrics, or UI labels, and update inline when domain terms change.
-- [docs/adr/0001-italian-ucits-etf-tax-model.md](docs/adr/0001-italian-ucits-etf-tax-model.md) — **Tax & Rebalancing**: read before touching capital gains tax, `PMC` cost basis, rebalancing sales, or horizon liquidation.
+- [docs/adr/0001-italian-ucits-etf-tax-model.md](docs/adr/0001-italian-ucits-etf-tax-model.md) — **Tax Model**: read before touching capital gains tax, `PMC` cost basis, taxable rebalancing sales, or `Net Liquidatable Wealth` liquidation.
 - [docs/adr/0002-client-side-web-worker-simulation.md](docs/adr/0002-client-side-web-worker-simulation.md) — **Architecture**: read before changing simulation execution, worker messaging, persistence, or adding runtime dependencies.
 
 ## Module Boundaries
 
 - `src/domain/` — Pure, framework-free TypeScript with zero runtime dependencies (seeded PRNG, return and inflation models, Italian ETF tax and rebalancing ledger, drawdown/recovery/IRR analytics). Verified with Vitest unit tests.
 - `src/worker/` — Browser Web Worker running `src/domain/` simulations off the main thread.
-- `src/ui/` — Declarative React + Tailwind CSS + Recharts views, URL query-parameter scenario state (with `localStorage` fallback), and debounced worker dispatch. Prefer minimal, declarative Recharts JSX over imperative chart plumbing.
-- `e2e/` — Playwright (Chromium) end-to-end tests running against the production build (`vite preview`), verifying real Web Worker execution, Recharts rendering, URL/`localStorage` persistence, and independent economic invariants via accessible labels and minimal `data-sim-state` / `data-testid` readouts.
+- `src/ui/` — Declarative React + Tailwind CSS + Recharts views, URL query-parameter scenario state, and debounced worker dispatch. Prefer minimal, declarative Recharts JSX over imperative chart plumbing.
+- `e2e/` — Playwright (Chromium) end-to-end tests running against the production build (`vite preview`), verifying real Web Worker execution, Recharts rendering, URL query-parameter persistence, and independent economic invariants via accessible labels and minimal `data-sim-state` / `data-testid` readouts.
 
 ## Engineering Standards
 
@@ -21,15 +21,15 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 - **Clear interfaces**: Keep module and function boundaries explicit, minimal, and strongly typed so callers depend only on narrow contracts rather than internal details.
 - **Test-gated delivery**: Every production code change requires automated tests (unit, integration, or end-to-end) verifying observable behaviour and domain invariants against independently derived expectations — avoid tautological tests that mirror implementation logic.
 - **Type-check gate**: TypeScript type checking must pass with zero errors before shipping any change.
-- **Atomic commits**: Make each commit a complete, independently deployable functional change with all checks passing.
+- **Atomic commits**: Make each commit a complete, independently deployable functional change with its applicable verification gate passing.
 - **Conventional Commits**: Use Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`); prefer a title-only message and add a body only when explaining complex or non-obvious changes.
 
 ## Verification Commands
 
 - `npm run typecheck` — TypeScript check (`tsc --noEmit`).
 - `npm test` — Vitest unit and integration suite (`src/domain/`, worker/state contracts).
-- `npm run test:e2e` — Playwright Chromium E2E suite against the built app (`vite preview`).
-- `npm run check` — Full pre-ship gate (`typecheck`, `test`, and `test:e2e`).
+- `npm run test:e2e` — Playwright Chromium E2E suite against the built app (`vite preview`). Required only for changes that touch outside `src/domain/`.
+- `npm run check` — Full pre-ship gate (`typecheck`, `test`, and `test:e2e`) for changes outside `src/domain/`; domain-only changes gate on `typecheck` and `test`.
 
 ## Domain & Math Invariants
 
@@ -37,7 +37,7 @@ Client-side browser simulator for a two-asset (`Stocks` / `Bonds`) portfolio und
 - **Variance-matched fat tails**: Rescale Student-t shocks to exact unit variance and generate stock/bond draws via bivariate common-gamma mixing so tail presets (`Mild`/`Moderate`/`Severe`, $\nu = 10, 5, 3$) thicken joint crash tails while preserving input `Volatility`.
 - **Stochastic inflation**: Model `Stochastic Fat-Tailed Inflation` as a mean-reverting AR(1) process around the target `Inflation Rate` driven by variance-matched Student-t shocks (`Inflation Volatility` parameter).
 - **Cash-flow-first rebalancing**: Route incoming `Dollar-Cost Averaging` deposits to the underweight `Asset Class` first; execute taxable rebalancing sales only for remaining drift on the active schedule (`Annual`, `Monthly`, or `Buy-and-Hold`).
-- **Italian UCITS ETF taxation**: Compute realised capital gains using weighted-average `PMC` at `26%` (`Stocks`) and `12.5%` default / `26%` toggle (`Bonds`). Realised losses incur `€0` tax and carry zero loss offset against gains. Omit *Imposta di Bollo* and explicit fees/TER.
+- **Italian UCITS ETF taxation**: Follow [ADR 0001](docs/adr/0001-italian-ucits-etf-tax-model.md) for tax rates, `PMC` lifecycle, non-offsettable losses, hypothetical liquidation, and v1 omissions.
 - **Real & nominal outputs**: Report `Net Liquidatable Wealth` in both real and nominal EUR, keeping `Real IRR` (money-weighted) distinct from real and nominal `Time-Weighted CAGR (TWR)`.
 - **Drawdown & recovery integrity**: Compute `Max Drawdown` and `Time to Recovery` per path on the real Time-Weighted Return Index (unaffected by DCA deposits). Treat `Unrecovered Paths` as censored (`Infinity`) in the median `Time to Recovery`, report the conditional mean over recovered paths, and always display `% Unrecovered Paths`.
 

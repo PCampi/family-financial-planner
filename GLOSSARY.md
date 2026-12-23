@@ -42,7 +42,7 @@ Automated rebalancing that directs incoming `Dollar-Cost Averaging` contribution
 ### Italian Tax Model
 
 **UCITS ETF**:
-An accumulating European harmonised ETF held under Italian *regime amministrato*, taxed on realised capital gains at 26% (`Stocks`) or 12.5% white-list government / 26% corporate (`Bonds`), with no capital-loss offsetting across gains.
+An accumulating European harmonised ETF held under Italian *regime amministrato*, where realised capital gains are taxed separately from capital losses.
 
 **Prezzo Medio di Carico (PMC)**:
 The weighted-average acquisition cost of a `UCITS ETF` holding under Italian *regime amministrato*, used to calculate taxable capital gains upon sale.
