@@ -11,45 +11,77 @@ import {
 describe('URL query-parameter scenario persistence', () => {
   it('returns default scenario for empty or malformed query parameters', () => {
     expect(parseScenarioFromSearch('')).toEqual(DEFAULT_TRACER_SCENARIO);
-    expect(parseScenarioFromSearch('?stocks=abc&lumpSum=&horizon=NaN&seed=Infinity')).toEqual(
-      DEFAULT_TRACER_SCENARIO,
-    );
+    expect(
+      parseScenarioFromSearch(
+        '?stocks=abc&lumpSum=&monthly=NaN&indexInflation=yes&horizon=NaN&seed=Infinity',
+      ),
+    ).toEqual(DEFAULT_TRACER_SCENARIO);
   });
 
-  it('round-trips valid scenarios losslessly through URL search strings', () => {
-    const custom = {
+  it('round-trips hybrid and pure DCA scenarios losslessly through URL search strings', () => {
+    const hybrid = {
       stocksPct: 80,
       lumpSumEur: 250_000,
+      monthlyContributionEur: 1_500,
+      indexContributionsToInflation: false,
       horizonYears: 30,
       seed: 1337,
     };
 
-    const search = serializeScenarioToSearch(custom);
-    expect(search).toBe('?stocks=80&lumpSum=250000&horizon=30&seed=1337');
-    expect(parseScenarioFromSearch(search)).toEqual(custom);
+    const hybridSearch = serializeScenarioToSearch(hybrid);
+    expect(hybridSearch).toBe(
+      '?stocks=80&lumpSum=250000&monthly=1500&indexInflation=0&horizon=30&seed=1337',
+    );
+    expect(parseScenarioFromSearch(hybridSearch)).toEqual(hybrid);
+
+    const pureDca = {
+      stocksPct: 60,
+      lumpSumEur: 0,
+      monthlyContributionEur: 500,
+      indexContributionsToInflation: true,
+      horizonYears: 20,
+      seed: 42,
+    };
+    const pureDcaSearch = serializeScenarioToSearch(pureDca);
+    expect(pureDcaSearch).toBe(
+      '?stocks=60&lumpSum=0&monthly=500&indexInflation=1&horizon=20&seed=42',
+    );
+    expect(parseScenarioFromSearch(pureDcaSearch)).toEqual(pureDca);
   });
 
   it('clamps out-of-range values to safe inclusive bounds and rounds integer fields', () => {
-    const belowMin = parseScenarioFromSearch('?stocks=-25&lumpSum=10&horizon=0&seed=-7.8');
+    const belowMin = parseScenarioFromSearch(
+      '?stocks=-25&lumpSum=-10&monthly=-50&indexInflation=0&horizon=0&seed=-7.8',
+    );
     expect(belowMin).toEqual({
       stocksPct: SCENARIO_BOUNDS.stocksPct.min,
       lumpSumEur: SCENARIO_BOUNDS.lumpSumEur.min,
+      monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.min,
+      indexContributionsToInflation: false,
       horizonYears: SCENARIO_BOUNDS.horizonYears.min,
       seed: -8,
     });
 
-    const aboveMax = parseScenarioFromSearch('?stocks=150&lumpSum=999999999&horizon=120&seed=42.4');
+    const aboveMax = parseScenarioFromSearch(
+      '?stocks=150&lumpSum=999999999&monthly=99999999&indexInflation=1&horizon=120&seed=42.4',
+    );
     expect(aboveMax).toEqual({
       stocksPct: SCENARIO_BOUNDS.stocksPct.max,
       lumpSumEur: SCENARIO_BOUNDS.lumpSumEur.max,
+      monthlyContributionEur: SCENARIO_BOUNDS.monthlyContributionEur.max,
+      indexContributionsToInflation: true,
       horizonYears: SCENARIO_BOUNDS.horizonYears.max,
       seed: 42,
     });
 
-    const fractionalValid = parseScenarioFromSearch('?stocks=55.6&lumpSum=150000.4&horizon=15.2&seed=10');
+    const fractionalValid = parseScenarioFromSearch(
+      '?stocks=55.6&lumpSum=150000.4&monthly=750.6&horizon=15.2&seed=10',
+    );
     expect(fractionalValid).toEqual({
       stocksPct: 56,
       lumpSumEur: 150_000,
+      monthlyContributionEur: 751,
+      indexContributionsToInflation: false,
       horizonYears: 15,
       seed: 10,
     });
@@ -58,7 +90,9 @@ describe('URL query-parameter scenario persistence', () => {
   it('maps a tracer scenario onto a complete domain SimulationInput', () => {
     const input = scenarioToSimulationInput({
       stocksPct: 75,
-      lumpSumEur: 120_000,
+      lumpSumEur: 0,
+      monthlyContributionEur: 800,
+      indexContributionsToInflation: true,
       horizonYears: 12,
       seed: 9,
     });
@@ -66,7 +100,9 @@ describe('URL query-parameter scenario persistence', () => {
     expect(input).toEqual({
       ...DEFAULT_SIMULATION_INPUT,
       targetStocksWeight: 0.75,
-      initialLumpSumEur: 120_000,
+      initialLumpSumEur: 0,
+      monthlyContributionEur: 800,
+      indexContributionsToInflation: true,
       timeHorizonYears: 12,
       seed: 9,
     });

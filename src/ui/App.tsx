@@ -30,6 +30,16 @@ function parseBoundedInput(raw: string, min: number, max: number): number | null
   return Math.min(max, Math.max(min, Math.round(parsed)));
 }
 
+function describeContributionStrategy(scenario: TracerScenario): string {
+  if (scenario.lumpSumEur > 0 && scenario.monthlyContributionEur > 0) {
+    return 'Lump Sum + Dollar-Cost Averaging';
+  }
+  if (scenario.monthlyContributionEur > 0) {
+    return 'Dollar-Cost Averaging';
+  }
+  return 'Lump Sum';
+}
+
 interface NumberFieldProps {
   readonly id: string;
   readonly label: string;
@@ -156,11 +166,11 @@ export function App() {
       <header className="mb-6 border-b border-slate-200 pb-4">
         <h1 className="text-2xl font-semibold">Family Finance Planner</h1>
         <p className="text-sm text-slate-600">
-          Tracer Bullet — Lump Sum · Buy-and-Hold · Log-Normal (GBM) · Constant Inflation (2%) · 500 paths
+          {describeContributionStrategy(scenario)} · Buy-and-Hold · Log-Normal (GBM) · Constant Inflation (2%) · 500 paths
         </p>
       </header>
 
-      <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+      <section className="mb-6 grid grid-cols-1 gap-4 rounded border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <NumberField
           id="stocks-pct"
           label="Target Allocation (Stocks %)"
@@ -183,6 +193,18 @@ export function App() {
         />
 
         <NumberField
+          id="monthly-contribution"
+          label="Monthly Contribution (EUR)"
+          value={scenario.monthlyContributionEur}
+          min={SCENARIO_BOUNDS.monthlyContributionEur.min}
+          max={SCENARIO_BOUNDS.monthlyContributionEur.max}
+          step={100}
+          onChange={(monthlyContributionEur) =>
+            setScenario((prev) => ({ ...prev, monthlyContributionEur }))
+          }
+        />
+
+        <NumberField
           id="horizon-years"
           label="Time Horizon (Years)"
           value={scenario.horizonYears}
@@ -191,6 +213,24 @@ export function App() {
           step={1}
           onChange={(horizonYears) => setScenario((prev) => ({ ...prev, horizonYears }))}
         />
+
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
+          <input
+            id="index-inflation"
+            type="checkbox"
+            checked={scenario.indexContributionsToInflation}
+            onChange={(event) =>
+              setScenario((prev) => ({
+                ...prev,
+                indexContributionsToInflation: event.target.checked,
+              }))
+            }
+            className="h-4 w-4 rounded border-slate-300"
+          />
+          <label htmlFor="index-inflation" className="text-sm text-slate-700">
+            Index Contributions to Inflation
+          </label>
+        </div>
       </section>
 
       <section data-sim-state={status} aria-live="polite">
