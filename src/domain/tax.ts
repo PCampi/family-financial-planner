@@ -1,6 +1,8 @@
 export const STOCKS_TAX_RATE = 0.26;
 export const GOVERNMENT_BONDS_TAX_RATE = 0.125;
 
+const ZERO_UNITS_EPSILON = 1e-12;
+
 export interface UcitsEtfHolding {
   readonly units: number;
   readonly pmc: number;
@@ -14,6 +16,26 @@ export interface LiquidationResult {
   readonly netEur: number;
 }
 
+export interface SaleResult {
+  readonly holding: UcitsEtfHolding;
+  readonly grossProceedsEur: number;
+  readonly realizedGainEur: number;
+  readonly taxEur: number;
+  readonly netProceedsEur: number;
+}
+
+function assertNonNegativeAmount(amountEur: number): void {
+  if (amountEur < 0 || !Number.isFinite(amountEur)) {
+    throw new RangeError('Amount must be a finite non-negative number');
+  }
+}
+
+function assertPositivePrice(unitPrice: number): void {
+  if (unitPrice <= 0 || !Number.isFinite(unitPrice)) {
+    throw new RangeError('Unit price must be a finite positive number');
+  }
+}
+
 export function createHolding(taxRate: number): UcitsEtfHolding {
   return { units: 0, pmc: 0, taxRate };
 }
@@ -23,12 +45,8 @@ export function buyHolding(
   amountEur: number,
   unitPrice: number,
 ): UcitsEtfHolding {
-  if (amountEur < 0 || !Number.isFinite(amountEur)) {
-    throw new RangeError('Buy amount must be a finite non-negative number');
-  }
-  if (unitPrice <= 0 || !Number.isFinite(unitPrice)) {
-    throw new RangeError('Unit price must be a finite positive number');
-  }
+  assertNonNegativeAmount(amountEur);
+  assertPositivePrice(unitPrice);
   if (amountEur === 0) {
     return holding;
   }
@@ -41,6 +59,34 @@ export function buyHolding(
     units: totalUnits,
     pmc: totalCostEur / totalUnits,
     taxRate: holding.taxRate,
+  };
+}
+
+export function sellHolding(
+  holding: UcitsEtfHolding,
+  grossAmountEur: number,
+  unitPrice: number,
+): SaleResult {
+  assertNonNegativeAmount(grossAmountEur);
+  assertPositivePrice(unitPrice);
+
+  const unitsSold = Math.min(holding.units, grossAmountEur / unitPrice);
+  const grossProceedsEur = unitsSold * unitPrice;
+  const costBasisSoldEur = unitsSold * holding.pmc;
+  const realizedGainEur = Math.max(0, grossProceedsEur - costBasisSoldEur);
+  const taxEur = realizedGainEur * holding.taxRate;
+  const remainingUnits = holding.units - unitsSold;
+  const nextHolding: UcitsEtfHolding =
+    remainingUnits < ZERO_UNITS_EPSILON
+      ? createHolding(holding.taxRate)
+      : { units: remainingUnits, pmc: holding.pmc, taxRate: holding.taxRate };
+
+  return {
+    holding: nextHolding,
+    grossProceedsEur,
+    realizedGainEur,
+    taxEur,
+    netProceedsEur: grossProceedsEur - taxEur,
   };
 }
 

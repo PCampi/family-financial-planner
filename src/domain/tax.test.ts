@@ -6,6 +6,7 @@ import {
   calculateHypotheticalLiquidation,
   calculatePortfolioNetLiquidatableWealth,
   createHolding,
+  sellHolding,
 } from './tax';
 
 describe('Italian UCITS ETF tax and PMC ledger', () => {
@@ -83,5 +84,69 @@ describe('Italian UCITS ETF tax and PMC ledger', () => {
     expect(() => buyHolding(holding, 100, 0)).toThrow();
     expect(() => buyHolding(holding, 100, -5)).toThrow();
     expect(() => calculateHypotheticalLiquidation(holding, -1)).toThrow();
+    expect(() => sellHolding(holding, -1, 1)).toThrow();
+    expect(() => sellHolding(holding, 100, 0)).toThrow();
+    expect(() => sellHolding(holding, 100, -2)).toThrow();
+  });
+
+  it('realises capital gains tax on partial sales while keeping PMC unchanged', () => {
+    // Buy 100 units at 100 EUR (10,000 EUR), then 100 units at 200 EUR (20,000 EUR) => 200 units, PMC = 150
+    const afterFirst = buyHolding(createHolding(STOCKS_TAX_RATE), 10_000, 100);
+    const holding = buyHolding(afterFirst, 20_000, 200);
+    expect(holding.pmc).toBeCloseTo(150, 6);
+
+    // Partial sale: sell 10,000 EUR gross at unitPrice = 250 => 40 units sold
+    // Cost basis sold = 40 * 150 = 6,000 => gain = 4,000 => tax = 4,000 * 0.26 = 1,040 => net = 8,960
+    // Remaining: 160 units with PMC STILL 150 (ADR 0001)
+    const sale = sellHolding(holding, 10_000, 250);
+    expect(sale.grossProceedsEur).toBeCloseTo(10_000, 6);
+    expect(sale.realizedGainEur).toBeCloseTo(4_000, 6);
+    expect(sale.taxEur).toBeCloseTo(1_040, 6);
+    expect(sale.netProceedsEur).toBeCloseTo(8_960, 6);
+    expect(sale.holding.units).toBeCloseTo(160, 6);
+    expect(sale.holding.pmc).toBeCloseTo(150, 6);
+    expect(sale.holding.taxRate).toBe(STOCKS_TAX_RATE);
+
+    // Zero-EUR sale or empty holding sale is a no-op
+    expect(sellHolding(holding, 0, 250)).toEqual({
+      holding,
+      grossProceedsEur: 0,
+      realizedGainEur: 0,
+      taxEur: 0,
+      netProceedsEur: 0,
+    });
+    const empty = createHolding(GOVERNMENT_BONDS_TAX_RATE);
+    expect(sellHolding(empty, 500, 10)).toEqual({
+      holding: empty,
+      grossProceedsEur: 0,
+      realizedGainEur: 0,
+      taxEur: 0,
+      netProceedsEur: 0,
+    });
+  });
+
+  it('incurs zero tax on realised losses and resets PMC to 0 on full liquidation', () => {
+    const bonds = buyHolding(createHolding(GOVERNMENT_BONDS_TAX_RATE), 10_000, 100); // 100 units, PMC 100
+
+    // Partial loss sale: 4,000 EUR at price 80 => 50 units sold, cost basis 5,000 => loss 1,000 => 0 tax, net 4,000, PMC stays 100
+    const lossSale = sellHolding(bonds, 4_000, 80);
+    expect(lossSale.realizedGainEur).toBe(0);
+    expect(lossSale.taxEur).toBe(0);
+    expect(lossSale.netProceedsEur).toBeCloseTo(4_000, 6);
+    expect(lossSale.holding.units).toBeCloseTo(50, 6);
+    expect(lossSale.holding.pmc).toBeCloseTo(100, 6);
+
+    // Full exit (including requesting more than gross value) clamps to remaining 50 units and resets PMC to 0 (ADR 0001)
+    // Price 120 => gross 6,000, cost basis 5,000, gain 1,000, tax 125 (12.5%), net 5,875
+    const fullExit = sellHolding(lossSale.holding, 9_999, 120);
+    expect(fullExit.grossProceedsEur).toBeCloseTo(6_000, 6);
+    expect(fullExit.realizedGainEur).toBeCloseTo(1_000, 6);
+    expect(fullExit.taxEur).toBeCloseTo(125, 6);
+    expect(fullExit.netProceedsEur).toBeCloseTo(5_875, 6);
+    expect(fullExit.holding).toEqual({
+      units: 0,
+      pmc: 0,
+      taxRate: GOVERNMENT_BONDS_TAX_RATE,
+    });
   });
 });
