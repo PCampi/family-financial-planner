@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { parseEurText, parseItalianNumber } from './helpers';
+import {
+  MARKET_ASSUMPTIONS_CARD,
+  SIMULATION_ENGINE_CARD,
+  getCollapsibleCard,
+  parseEurText,
+  parseItalianNumber,
+} from './helpers';
 
 test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI polish', () => {
   test('taxes 100% Corporate Bonds (26%) more heavily than Government Bonds (12.5%)', async ({
@@ -12,12 +18,14 @@ test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI poli
 
     const realLocator = page.getByTestId('terminal-real-median');
     const headerSummary = page.locator('header p');
+    const bondsTaxSelect = page.getByLabel('Bonds Tax Regime');
+    await expect(bondsTaxSelect).toBeVisible();
     await expect(headerSummary).toContainText('Gov Bonds 12.5%');
 
     const govRealText = (await realLocator.textContent()) ?? '';
     const govReal = parseEurText(govRealText);
 
-    await page.getByLabel('Bonds Tax Regime').selectOption('corporate');
+    await bondsTaxSelect.selectOption('corporate');
     await expect(page).toHaveURL(/bondsTax=corporate/);
     await expect(headerSummary).toContainText('Corp Bonds 26%');
     await expect(realLocator).not.toHaveText(govRealText);
@@ -36,15 +44,22 @@ test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI poli
 
     const realLocator = page.getByTestId('terminal-real-median');
     const varianceLocator = page.getByTestId('metric-portfolio-variance');
-    const headerSummary = page.locator('header p');
+    const marketCard = getCollapsibleCard(page, MARKET_ASSUMPTIONS_CARD);
+    const engineCard = getCollapsibleCard(page, SIMULATION_ENGINE_CARD);
 
-    await expect(headerSummary).toContainText('5.000 paths');
+    await expect(marketCard.summary).toContainText('Constant Inflation (2%)');
+    await expect(marketCard.customized).toHaveCount(0);
+    await expect(engineCard.summary).toContainText('5.000 paths');
+    await expect(engineCard.customized).toHaveCount(0);
+
     const baseVarianceText = (await varianceLocator.textContent()) ?? '';
     const baseVariance = parseItalianNumber(baseVarianceText);
 
     // Increasing positive Asset Correlation increases Portfolio Variance
+    await marketCard.setExpanded(true);
     await page.getByLabel('Asset Correlation').fill('0.6');
     await expect(page).toHaveURL(/corr=0\.6/);
+    await expect(marketCard.customized).toBeVisible();
     await expect(varianceLocator).not.toHaveText(baseVarianceText);
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
     expect(parseItalianNumber(await varianceLocator.textContent())).toBeGreaterThan(baseVariance);
@@ -54,16 +69,23 @@ test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI poli
     const preInflationReal = parseEurText(preInflationRealText);
     await page.getByLabel('Inflation Rate (%)').fill('5');
     await expect(page).toHaveURL(/inflation=5/);
-    await expect(headerSummary).toContainText('Constant Inflation (5%)');
     await expect(realLocator).not.toHaveText(preInflationRealText);
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
     expect(parseEurText(await realLocator.textContent())).toBeLessThan(preInflationReal);
 
+    await marketCard.setExpanded(false);
+    await expect(marketCard.summary).toContainText('ρ 0.6');
+    await expect(marketCard.summary).toContainText('Constant Inflation (5%)');
+
     // Scaling to 25,000 paths runs cleanly off the main thread and persists across reload
+    await engineCard.setExpanded(true);
     await page.getByLabel('Simulation Paths').fill('25000');
     await expect(page).toHaveURL(/paths=25000/);
-    await expect(headerSummary).toContainText('25.000 paths');
+    await expect(engineCard.customized).toBeVisible();
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
+
+    await engineCard.setExpanded(false);
+    await expect(engineCard.summary).toContainText('25.000 paths');
 
     const highScaleRealText = (await realLocator.textContent()) ?? '';
     expect(parseEurText(highScaleRealText)).toBeGreaterThan(0);
@@ -71,18 +93,37 @@ test.describe('Slice 6: Market assumptions, Bonds tax toggle, scale, and UI poli
 
     await page.reload();
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
+    await expect(marketCard.toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(engineCard.toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(marketCard.customized).toBeVisible();
+    await expect(engineCard.customized).toBeVisible();
+    await expect(marketCard.summary).toContainText('Constant Inflation (5%)');
+    await expect(engineCard.summary).toContainText('25.000 paths');
+    await expect(realLocator).toHaveText(highScaleRealText);
+
+    await marketCard.setExpanded(true);
+    await engineCard.setExpanded(true);
     await expect(page.getByLabel('Asset Correlation')).toHaveValue('0.6');
     await expect(page.getByLabel('Inflation Rate (%)')).toHaveValue('5');
     await expect(page.getByLabel('Simulation Paths')).toHaveValue('25000');
-    await expect(realLocator).toHaveText(highScaleRealText);
 
-    // Reset Defaults restores baseline scenario
+    // Reset Defaults restores baseline scenario, clears Customized pills, and leaves open Tier 2 cards open
     await page.getByRole('button', { name: 'Reset Defaults' }).click();
     await expect(page).toHaveURL(/corr=0/);
     await expect(page).toHaveURL(/inflation=2/);
     await expect(page).toHaveURL(/paths=5000/);
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
-    await expect(headerSummary).toContainText('5.000 paths');
-    await expect(headerSummary).toContainText('Constant Inflation (2%)');
+    await expect(marketCard.toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(engineCard.toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(marketCard.customized).toHaveCount(0);
+    await expect(engineCard.customized).toHaveCount(0);
+    await expect(page.getByLabel('Asset Correlation')).toHaveValue('0');
+    await expect(page.getByLabel('Inflation Rate (%)')).toHaveValue('2');
+    await expect(page.getByLabel('Simulation Paths')).toHaveValue('5000');
+
+    await marketCard.setExpanded(false);
+    await engineCard.setExpanded(false);
+    await expect(marketCard.summary).toContainText('Constant Inflation (2%)');
+    await expect(engineCard.summary).toContainText('5.000 paths');
   });
 });

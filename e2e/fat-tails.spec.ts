@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { parseEurText, parseItalianNumber } from './helpers';
+import {
+  MARKET_ASSUMPTIONS_CARD,
+  getCollapsibleCard,
+  parseEurText,
+  parseItalianNumber,
+} from './helpers';
 
 test.describe('Slice 4: Fat-Tailed (Student-t) Returns', () => {
   test('switches Return Model across GBM and Student-t presets, keeps variance-matched Portfolio Variance, renders chart, and persists across reload', async ({
@@ -11,45 +16,60 @@ test.describe('Slice 4: Fat-Tailed (Student-t) Returns', () => {
     const realLocator = page.getByTestId('terminal-real-median');
     const nominalLocator = page.getByTestId('terminal-nominal-median');
     const varianceLocator = page.getByTestId('metric-portfolio-variance');
-    const headerSummary = page.locator('header p');
+    const marketCard = getCollapsibleCard(page, MARKET_ASSUMPTIONS_CARD);
 
-    await expect(headerSummary).toContainText('Log-Normal (GBM)');
+    await expect(marketCard.summary).toContainText('Log-Normal (GBM)');
+    await expect(marketCard.customized).toHaveCount(0);
     const gbmRealText = (await realLocator.textContent()) ?? '';
     const gbmVariance = parseItalianNumber(await varianceLocator.textContent());
 
-    await page.getByLabel('Return Model').selectOption('student-t-mild');
-    await expect(page).toHaveURL(/returnModel=student-t-mild/);
-    await expect(headerSummary).toContainText('Fat-Tailed (Student-t) — Mild (ν = 10)');
-    await expect(realLocator).not.toHaveText(gbmRealText);
-    await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
-    const mildVariance = parseItalianNumber(await varianceLocator.textContent());
-    expect(mildVariance).toBeGreaterThan(gbmVariance * 0.7);
-    expect(mildVariance).toBeLessThan(gbmVariance * 1.3);
+    await marketCard.setExpanded(true);
 
-    const mildRealText = (await realLocator.textContent()) ?? '';
+    const presets = [
+      {
+        value: 'student-t-mild',
+        urlPattern: /returnModel=student-t-mild/,
+        summaryText: 'Fat-Tailed (Student-t) — Mild (ν = 10)',
+      },
+      {
+        value: 'student-t-moderate',
+        urlPattern: /returnModel=student-t-moderate/,
+        summaryText: 'Fat-Tailed (Student-t) — Moderate (ν = 5)',
+      },
+      {
+        value: 'student-t-severe',
+        urlPattern: /returnModel=student-t-severe/,
+        summaryText: 'Fat-Tailed (Student-t) — Severe (ν = 3)',
+      },
+    ] as const;
 
-    await page.getByLabel('Return Model').selectOption('student-t-moderate');
-    await expect(page).toHaveURL(/returnModel=student-t-moderate/);
-    await expect(headerSummary).toContainText('Fat-Tailed (Student-t) — Moderate (ν = 5)');
-    await expect(realLocator).not.toHaveText(mildRealText);
-    await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
-    const moderateVariance = parseItalianNumber(await varianceLocator.textContent());
-    expect(moderateVariance).toBeGreaterThan(gbmVariance * 0.7);
-    expect(moderateVariance).toBeLessThan(gbmVariance * 1.3);
+    let previousRealText = gbmRealText;
+    let severeVarianceText = '';
 
-    const moderateRealText = (await realLocator.textContent()) ?? '';
+    for (const preset of presets) {
+      await page.getByLabel('Return Model').selectOption(preset.value);
+      await expect(page).toHaveURL(preset.urlPattern);
+      await expect(marketCard.customized).toBeVisible();
+      await expect(realLocator).not.toHaveText(previousRealText);
+      await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
-    await page.getByLabel('Return Model').selectOption('student-t-severe');
-    await expect(page).toHaveURL(/returnModel=student-t-severe/);
-    await expect(headerSummary).toContainText('Fat-Tailed (Student-t) — Severe (ν = 3)');
-    await expect(realLocator).not.toHaveText(moderateRealText);
-    await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
-    const severeVarianceText = (await varianceLocator.textContent()) ?? '';
-    const severeVariance = parseItalianNumber(severeVarianceText);
-    expect(severeVariance).toBeGreaterThan(gbmVariance * 0.7);
-    expect(severeVariance).toBeLessThan(gbmVariance * 1.3);
+      const varianceText = (await varianceLocator.textContent()) ?? '';
+      const variance = parseItalianNumber(varianceText);
+      expect(variance).toBeGreaterThan(gbmVariance * 0.7);
+      expect(variance).toBeLessThan(gbmVariance * 1.3);
 
-    const severeRealText = (await realLocator.textContent()) ?? '';
+      previousRealText = (await realLocator.textContent()) ?? '';
+      severeVarianceText = varianceText;
+
+      await marketCard.setExpanded(false);
+      await expect(marketCard.summary).toContainText(preset.summaryText);
+      await expect(marketCard.customized).toBeVisible();
+      if (preset.value !== 'student-t-severe') {
+        await marketCard.setExpanded(true);
+      }
+    }
+
+    const severeRealText = previousRealText;
     const severeNominalText = (await nominalLocator.textContent()) ?? '';
     const severeReal = parseEurText(severeRealText);
     const severeNominal = parseEurText(severeNominalText);
@@ -63,13 +83,17 @@ test.describe('Slice 4: Fat-Tailed (Student-t) Returns', () => {
     const medianPath = await wealthChart.locator('svg path.recharts-line-curve').first().getAttribute('d');
     expect(medianPath && medianPath.length > 20).toBe(true);
 
-    // Reload reproduces identical state and simulation outputs
+    // Reload reproduces identical state and simulation outputs (Tier 2 starts collapsed with Customized pill & summary)
     await page.reload();
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
-    await expect(page.getByLabel('Return Model')).toHaveValue('student-t-severe');
-    await expect(headerSummary).toContainText('Fat-Tailed (Student-t) — Severe (ν = 3)');
+    await expect(marketCard.toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(marketCard.customized).toBeVisible();
+    await expect(marketCard.summary).toContainText('Fat-Tailed (Student-t) — Severe (ν = 3)');
     await expect(realLocator).toHaveText(severeRealText);
     await expect(nominalLocator).toHaveText(severeNominalText);
     await expect(varianceLocator).toHaveText(severeVarianceText);
+
+    await marketCard.setExpanded(true);
+    await expect(page.getByLabel('Return Model')).toHaveValue('student-t-severe');
   });
 });

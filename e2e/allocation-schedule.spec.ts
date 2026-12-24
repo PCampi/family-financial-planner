@@ -12,6 +12,9 @@ test.describe('Slice 7: Multi-Period Allocation Schedule & Allocation-over-Time 
     const wealthChart = page.getByTestId('wealth-chart');
     const allocationChart = page.getByTestId('allocation-chart');
 
+    // Header subtitle includes single-period allocation and horizon
+    await expect(headerSummary).toContainText('60/40 (20 yrs)');
+
     // WealthChart and AllocationChart render below controls and above numeric results; WealthChart stays clean with no overlay
     await expect(allocationChart).toBeVisible();
     await expect(wealthChart.locator('svg path.recharts-area-area')).toHaveCount(4);
@@ -20,12 +23,27 @@ test.describe('Slice 7: Multi-Period Allocation Schedule & Allocation-over-Time 
     await expect(allocationChart.locator('svg path.recharts-line-curve')).toHaveCount(1);
 
     const resetBox = await page.getByRole('button', { name: 'Reset Defaults' }).boundingBox();
+    const yourPlanBox = await page.getByTestId('your-plan-card').boundingBox();
+    const marketCardBox = await page.getByTestId('market-assumptions-card').boundingBox();
+    const engineCardBox = await page.getByTestId('simulation-engine-card').boundingBox();
     const wealthChartBox = await wealthChart.boundingBox();
     const allocationChartBox = await allocationChart.boundingBox();
     const terminalRealBox = await page.getByTestId('terminal-real-median').boundingBox();
     const realIrrBox = await page.getByTestId('metric-real-irr').boundingBox();
-    expect(resetBox && wealthChartBox && allocationChartBox && terminalRealBox && realIrrBox).toBeTruthy();
-    expect(wealthChartBox!.y).toBeGreaterThan(resetBox!.y);
+    expect(
+      resetBox &&
+        yourPlanBox &&
+        marketCardBox &&
+        engineCardBox &&
+        wealthChartBox &&
+        allocationChartBox &&
+        terminalRealBox &&
+        realIrrBox,
+    ).toBeTruthy();
+    expect(yourPlanBox!.y).toBeGreaterThan(resetBox!.y);
+    expect(marketCardBox!.y).toBeGreaterThan(yourPlanBox!.y);
+    expect(engineCardBox!.y).toBeGreaterThan(marketCardBox!.y);
+    expect(wealthChartBox!.y).toBeGreaterThan(engineCardBox!.y);
     expect(allocationChartBox!.y).toBeGreaterThan(wealthChartBox!.y);
     expect(terminalRealBox!.y).toBeGreaterThan(allocationChartBox!.y);
     expect(realIrrBox!.y).toBeGreaterThan(terminalRealBox!.y);
@@ -103,5 +121,6 @@ test.describe('Slice 7: Multi-Period Allocation Schedule & Allocation-over-Time 
     await expect(page.getByTestId('allocation-period-2')).toHaveCount(0);
     await expect(page).toHaveURL(/periods=20%3A60/);
     await expect(page).toHaveURL(/rebalanceOnPeriodChange=1/);
+    await expect(headerSummary).toContainText('60/40 (20 yrs)');
   });
 });

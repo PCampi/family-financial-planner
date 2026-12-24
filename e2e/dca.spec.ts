@@ -9,10 +9,14 @@ test.describe('Slice 1: Dollar-Cost Averaging (DCA)', () => {
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
     const realLocator = page.getByTestId('terminal-real-median');
+    const indexCheckbox = page.getByLabel('Index Contributions to Inflation');
+    await expect(indexCheckbox).toBeDisabled();
+
     const lumpSumOnlyText = (await realLocator.textContent()) ?? '';
     const lumpSumOnlyReal = parseEurText(lumpSumOnlyText);
 
     await page.getByLabel('Monthly Contribution (EUR)').fill('500');
+    await expect(indexCheckbox).toBeEnabled();
     await expect(page).toHaveURL(/monthly=500/);
     await expect(realLocator).not.toHaveText(lumpSumOnlyText);
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
@@ -21,7 +25,7 @@ test.describe('Slice 1: Dollar-Cost Averaging (DCA)', () => {
     const fixedDcaReal = parseEurText(fixedDcaText);
     expect(fixedDcaReal).toBeGreaterThan(lumpSumOnlyReal);
 
-    await page.getByLabel('Index Contributions to Inflation').check();
+    await indexCheckbox.check();
     await expect(page).toHaveURL(/indexInflation=1/);
     await expect(realLocator).not.toHaveText(fixedDcaText);
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
