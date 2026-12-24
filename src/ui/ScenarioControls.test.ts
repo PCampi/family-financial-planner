@@ -33,13 +33,15 @@ describe('ScenarioControls', () => {
       'Stocks 7%/16% · Bonds 3%/5% · ρ 0 · Log-Normal (GBM) · Constant Inflation (2%)',
     );
     expect(html).not.toContain('data-testid="market-assumptions-card-customized"');
-    expect(html).not.toContain('id="market-assumptions-panel"');
+    expect(html).toContain('<div id="market-assumptions-panel" hidden=""></div>');
+    expect(html).not.toContain('id="stocks-return"');
 
     expect(html).toContain('data-testid="simulation-engine-card"');
     expect(html).toContain('data-testid="simulation-engine-card-summary"');
     expect(html).toContain('5.000 paths');
     expect(html).not.toContain('data-testid="simulation-engine-card-customized"');
-    expect(html).not.toContain('id="simulation-engine-panel"');
+    expect(html).toContain('<div id="simulation-engine-panel" hidden=""></div>');
+    expect(html).not.toContain('id="simulation-paths"');
   });
 
   it('starts Tier 2 collapsed with Customized pills and updated summaries when scenario differs from defaults', () => {
@@ -56,11 +58,13 @@ describe('ScenarioControls', () => {
 
     expect(html).toContain('data-testid="market-assumptions-card-customized"');
     expect(html).toContain('Fat-Tailed (Student-t) — Moderate (ν = 5)');
-    expect(html).not.toContain('id="market-assumptions-panel"');
+    expect(html).toContain('<div id="market-assumptions-panel" hidden=""></div>');
+    expect(html).not.toContain('id="stocks-return"');
 
     expect(html).toContain('data-testid="simulation-engine-card-customized"');
     expect(html).toContain('15.000 paths');
-    expect(html).not.toContain('id="simulation-engine-panel"');
+    expect(html).toContain('<div id="simulation-engine-panel" hidden=""></div>');
+    expect(html).not.toContain('id="simulation-paths"');
   });
 });
 

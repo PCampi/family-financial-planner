@@ -34,8 +34,6 @@ import {
 } from './scenarioUrl';
 import { useSimulation, type SimulationStatus } from './useSimulation';
 
-
-
 const STATUS_BADGE_STYLES: Readonly<Record<SimulationStatus, string>> = {
   running: 'bg-amber-50 text-amber-800 border-amber-200',
   ready: 'bg-emerald-50 text-emerald-800 border-emerald-200',

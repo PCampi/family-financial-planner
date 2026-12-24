@@ -21,6 +21,13 @@ test.describe('UI Polish: Semantic Control Clusters', () => {
     );
 
     await expect(marketCard.toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(
+      marketCard.section.getByRole('heading', {
+        name: 'Market & Inflation Assumptions',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.locator('#market-assumptions-panel')).toBeHidden();
     await expect(marketCard.summary).toHaveText(
       'Stocks 7%/16% · Bonds 3%/5% · ρ 0 · Log-Normal (GBM) · Constant Inflation (2%)',
     );
@@ -28,6 +35,13 @@ test.describe('UI Polish: Semantic Control Clusters', () => {
     await expect(page.getByLabel('Return Model')).toHaveCount(0);
 
     await expect(engineCard.toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(
+      engineCard.section.getByRole('heading', {
+        name: 'Simulation Engine',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.locator('#simulation-engine-panel')).toBeHidden();
     await expect(engineCard.summary).toHaveText('5.000 paths');
     await expect(engineCard.customized).toHaveCount(0);
     await expect(page.getByLabel('Simulation Paths')).toHaveCount(0);
@@ -132,6 +146,8 @@ test.describe('UI Polish: Semantic Control Clusters', () => {
     await expect(engineCard.customized).toBeVisible();
 
     await page.locator('header').getByRole('button', { name: 'Reset Defaults' }).click();
+    await expect(page).toHaveURL(/stocksRet=7/);
+    await expect(page).toHaveURL(/paths=5000/);
     await expect(page.locator('[data-sim-state="ready"]')).toBeVisible();
 
     await expect(marketCard.toggle).toHaveAttribute('aria-expanded', 'true');

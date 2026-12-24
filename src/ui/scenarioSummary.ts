@@ -52,7 +52,8 @@ function formatPlanAllocation(scenario: TracerScenario): string {
   const { allocationSchedule, horizonYears } = scenario;
   if (allocationSchedule.length === 1) {
     const stocksPct = Math.round(allocationSchedule[0]!.targetStocksWeight * 100);
-    return `${stocksPct}/${100 - stocksPct} (${horizonYears} yrs)`;
+    const unit = horizonYears === 1 ? 'yr' : 'yrs';
+    return `${stocksPct}/${100 - stocksPct} (${horizonYears} ${unit})`;
   }
   return formatAllocationScheduleSummary(allocationSchedule);
 }

@@ -82,6 +82,24 @@ describe('scenarioSummary', () => {
       expect(
         formatPlanHeaderSummary(
           withScenario({
+            allocationSchedule: [{ endYear: 1, targetStocksWeight: 0.6 }],
+            horizonYears: 1,
+          }),
+        ),
+      ).toBe('60/40 (1 yr) · Lump Sum · Buy-and-Hold · Gov Bonds 12.5%');
+
+      expect(
+        formatPlanHeaderSummary(
+          withScenario({
+            allocationSchedule: [{ endYear: 2, targetStocksWeight: 0.6 }],
+            horizonYears: 2,
+          }),
+        ),
+      ).toBe('60/40 (2 yrs) · Lump Sum · Buy-and-Hold · Gov Bonds 12.5%');
+
+      expect(
+        formatPlanHeaderSummary(
+          withScenario({
             allocationSchedule: [{ endYear: 15, targetStocksWeight: 0.654 }],
             horizonYears: 15,
             lumpSumEur: 25_000,

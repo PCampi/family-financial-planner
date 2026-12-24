@@ -11,12 +11,21 @@ export interface CollapsibleCardProps {
   readonly children: ReactNode;
 }
 
-function CustomizedPill({ visible, testId }: { readonly visible: boolean; readonly testId: string }) {
+function CustomizedPill({
+  id,
+  visible,
+  testId,
+}: {
+  readonly id: string;
+  readonly visible: boolean;
+  readonly testId: string;
+}) {
   if (!visible) {
     return null;
   }
   return (
     <span
+      id={id}
       data-testid={`${testId}-customized`}
       className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700"
     >
@@ -26,10 +35,12 @@ function CustomizedPill({ visible, testId }: { readonly visible: boolean; readon
 }
 
 function CollapsedSummary({
+  id,
   visible,
   testId,
   summary,
 }: {
+  readonly id: string;
   readonly visible: boolean;
   readonly testId: string;
   readonly summary: string;
@@ -38,7 +49,7 @@ function CollapsedSummary({
     return null;
   }
   return (
-    <span data-testid={`${testId}-summary`} className="mt-1 block text-xs font-normal text-slate-600">
+    <span id={id} data-testid={`${testId}-summary`} className="mt-1 block text-xs font-normal text-slate-600">
       {summary}
     </span>
   );
@@ -62,6 +73,22 @@ function ChevronIcon({ isOpen }: { readonly isOpen: boolean }) {
   );
 }
 
+function buildDescribedBy(
+  customized: boolean,
+  isOpen: boolean,
+  customizedId: string,
+  summaryId: string,
+): string | undefined {
+  const ids: string[] = [];
+  if (customized) {
+    ids.push(customizedId);
+  }
+  if (!isOpen) {
+    ids.push(summaryId);
+  }
+  return ids.length > 0 ? ids.join(' ') : undefined;
+}
+
 function CollapsiblePanel({
   isOpen,
   panelId,
@@ -71,12 +98,13 @@ function CollapsiblePanel({
   readonly panelId: string;
   readonly children: ReactNode;
 }) {
-  if (!isOpen) {
-    return null;
-  }
   return (
-    <div id={panelId} className="rounded-b-lg border-t border-slate-200/80 bg-white p-4">
-      {children}
+    <div
+      id={panelId}
+      hidden={!isOpen}
+      className={isOpen ? 'rounded-b-lg border-t border-slate-200/80 bg-white p-4' : undefined}
+    >
+      {isOpen ? children : null}
     </div>
   );
 }
@@ -92,26 +120,35 @@ export function CollapsibleCard({
   children,
 }: CollapsibleCardProps) {
   const panelId = `${id}-panel`;
+  const titleId = `${id}-title`;
+  const customizedId = `${id}-customized`;
+  const summaryId = `${id}-summary`;
+  const describedBy = buildDescribedBy(customized, isOpen, customizedId, summaryId);
+  const buttonRadiusClass = isOpen ? 'rounded-t-lg' : 'rounded-lg';
 
   return (
     <section
       data-testid={testId}
       className="rounded-lg border border-slate-200/90 bg-slate-50/80"
     >
-      <h2>
+      <h2 aria-labelledby={titleId}>
         <button
           type="button"
           aria-expanded={isOpen}
           aria-controls={panelId}
+          aria-labelledby={titleId}
+          aria-describedby={describedBy}
           onClick={onToggle}
-          className="flex w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-slate-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          className={`flex w-full items-center justify-between gap-3 ${buttonRadiusClass} px-4 py-3 text-left transition-colors hover:bg-slate-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
         >
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-slate-700">{title}</span>
-              <CustomizedPill visible={customized} testId={testId} />
+              <span id={titleId} className="text-sm font-semibold text-slate-700">
+                {title}
+              </span>
+              <CustomizedPill id={customizedId} visible={customized} testId={testId} />
             </span>
-            <CollapsedSummary visible={!isOpen} testId={testId} summary={summary} />
+            <CollapsedSummary id={summaryId} visible={!isOpen} testId={testId} summary={summary} />
           </span>
           <ChevronIcon isOpen={isOpen} />
         </button>

@@ -275,7 +275,7 @@ function AssetClassPair({
   return (
     <div className="rounded-md border border-slate-200/80 bg-slate-50/50 p-3">
       <h4 className="mb-2.5 text-xs font-semibold text-slate-700">{title}</h4>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
         <NumberField
           id={returnId}
           label={returnLabel}

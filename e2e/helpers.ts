@@ -5,6 +5,11 @@ export type CollapsibleCardTestId = 'market-assumptions-card' | 'simulation-engi
 export const MARKET_ASSUMPTIONS_CARD: CollapsibleCardTestId = 'market-assumptions-card';
 export const SIMULATION_ENGINE_CARD: CollapsibleCardTestId = 'simulation-engine-card';
 
+const COLLAPSIBLE_CARD_TITLES: Readonly<Record<CollapsibleCardTestId, string>> = {
+  'market-assumptions-card': 'Market & Inflation Assumptions',
+  'simulation-engine-card': 'Simulation Engine',
+};
+
 export interface CollapsibleCardHandle {
   readonly section: Locator;
   readonly toggle: Locator;
@@ -40,7 +45,10 @@ export function getCollapsibleCard(
   cardTestId: CollapsibleCardTestId,
 ): CollapsibleCardHandle {
   const section = page.getByTestId(cardTestId);
-  const toggle = section.locator('button[aria-expanded]').first();
+  const toggle = section.getByRole('button', {
+    name: COLLAPSIBLE_CARD_TITLES[cardTestId],
+    exact: true,
+  });
 
   return {
     section,
