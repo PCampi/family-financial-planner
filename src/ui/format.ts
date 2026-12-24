@@ -94,10 +94,6 @@ export function formatAllocationScheduleSummary(schedule: readonly AllocationPer
     .join(' → ');
 }
 
-export function formatHeaderSchedulePrefix(schedule: readonly AllocationPeriod[]): string {
-  return schedule.length > 1 ? `${formatAllocationScheduleSummary(schedule)} · ` : '';
-}
-
 export function formatAllocationTooltip(
   value: number | string | readonly (number | string)[] | undefined,
   name: string | number | undefined,

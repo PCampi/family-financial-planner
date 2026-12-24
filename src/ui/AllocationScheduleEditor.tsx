@@ -229,12 +229,12 @@ export function AllocationScheduleEditor({
   onRebalanceOnPeriodChange,
 }: AllocationScheduleEditorProps) {
   return (
-    <div className="mt-4 border-t border-slate-200 pt-4">
+    <div className="mt-4 border-t border-slate-100 pt-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Allocation Schedule
-          </h3>
+          </h4>
           <ScheduleSummaryLine schedule={schedule} />
         </div>
         <button

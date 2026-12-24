@@ -9,401 +9,30 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { getMinHorizonYears, resizeScheduleHorizon } from '../domain/schedule';
 import type {
-  BondsTaxProfile,
-  InflationModel,
-  RebalanceSchedule,
-  ReturnModel,
   SimulationAnalytics,
   SimulationResult,
   YearlyPercentilePoint,
 } from '../domain/types';
 import { AllocationChart } from './AllocationChart';
-import { AllocationScheduleEditor } from './AllocationScheduleEditor';
 import {
   formatAxisEur,
   formatEur,
-  formatHeaderSchedulePrefix,
-  formatInteger,
   formatPercent,
   formatPortfolioVariance,
   formatPrimaryMetrics,
   formatRecoveryYears,
   formatTerminalWealthVariance,
 } from './format';
-import { NumberField } from './NumberField';
+import { ScenarioControls } from './ScenarioControls';
+import { formatPlanHeaderSummary } from './scenarioSummary';
 import {
   DEFAULT_TRACER_SCENARIO,
-  SCENARIO_BOUNDS,
   parseScenarioFromSearch,
   serializeScenarioToSearch,
   type TracerScenario,
 } from './scenarioUrl';
 import { useSimulation, type SimulationStatus } from './useSimulation';
-
-const REBALANCE_LABELS: Readonly<Record<RebalanceSchedule, string>> = {
-  'buy-and-hold': 'Buy-and-Hold',
-  annual: 'Annual Rebalancing',
-  monthly: 'Monthly Rebalancing',
-};
-
-const RETURN_MODEL_LABELS: Readonly<Record<ReturnModel, string>> = {
-  gbm: 'Log-Normal (GBM)',
-  'student-t-mild': 'Fat-Tailed (Student-t) — Mild (ν = 10)',
-  'student-t-moderate': 'Fat-Tailed (Student-t) — Moderate (ν = 5)',
-  'student-t-severe': 'Fat-Tailed (Student-t) — Severe (ν = 3)',
-};
-
-const BONDS_TAX_SUMMARY: Readonly<Record<BondsTaxProfile, string>> = {
-  government: 'Gov Bonds 12.5%',
-  corporate: 'Corp Bonds 26%',
-};
-
-interface SelectOption<T extends string> {
-  readonly value: T;
-  readonly label: string;
-}
-
-const REBALANCE_OPTIONS: readonly SelectOption<RebalanceSchedule>[] = [
-  { value: 'buy-and-hold', label: 'Buy-and-Hold' },
-  { value: 'annual', label: 'Annual' },
-  { value: 'monthly', label: 'Monthly' },
-];
-
-const RETURN_MODEL_OPTIONS: readonly SelectOption<ReturnModel>[] = [
-  { value: 'gbm', label: RETURN_MODEL_LABELS.gbm },
-  { value: 'student-t-mild', label: RETURN_MODEL_LABELS['student-t-mild'] },
-  { value: 'student-t-moderate', label: RETURN_MODEL_LABELS['student-t-moderate'] },
-  { value: 'student-t-severe', label: RETURN_MODEL_LABELS['student-t-severe'] },
-];
-
-const INFLATION_MODEL_OPTIONS: readonly SelectOption<InflationModel>[] = [
-  { value: 'constant', label: 'Constant Inflation' },
-  { value: 'stochastic-t', label: 'Stochastic Fat-Tailed Inflation' },
-];
-
-const BONDS_TAX_OPTIONS: readonly SelectOption<BondsTaxProfile>[] = [
-  { value: 'government', label: 'Government Bonds (12.5%)' },
-  { value: 'corporate', label: 'Corporate Bonds (26%)' },
-];
-
-function describeInflationModel(scenario: TracerScenario): string {
-  if (scenario.inflationModel === 'stochastic-t') {
-    return `Stochastic Fat-Tailed Inflation (${scenario.inflationRatePct}%, σ = ${scenario.inflationVolatilityPct}%)`;
-  }
-  return `Constant Inflation (${scenario.inflationRatePct}%)`;
-}
-
-function describeContributionStrategy(scenario: TracerScenario): string {
-  if (scenario.lumpSumEur > 0 && scenario.monthlyContributionEur > 0) {
-    return 'Lump Sum + Dollar-Cost Averaging';
-  }
-  if (scenario.monthlyContributionEur > 0) {
-    return 'Dollar-Cost Averaging';
-  }
-  return 'Lump Sum';
-}
-
-interface ControlGroupProps {
-  readonly scenario: TracerScenario;
-  readonly onUpdate: (patch: Partial<TracerScenario>) => void;
-}
-
-function PortfolioControls({ scenario, onUpdate }: ControlGroupProps) {
-  const minHorizonYears = getMinHorizonYears(scenario.allocationSchedule);
-  const horizonHint =
-    scenario.allocationSchedule.length > 1
-      ? `Min: ${minHorizonYears} yrs (final period starts Y${minHorizonYears})`
-      : undefined;
-
-  return (
-    <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Portfolio &amp; Contributions
-      </legend>
-      <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <NumberField
-          id="lump-sum"
-          label="Initial Lump Sum (EUR)"
-          value={scenario.lumpSumEur}
-          min={SCENARIO_BOUNDS.lumpSumEur.min}
-          max={SCENARIO_BOUNDS.lumpSumEur.max}
-          step={10000}
-          onChange={(lumpSumEur) => onUpdate({ lumpSumEur })}
-        />
-
-        <NumberField
-          id="monthly-contribution"
-          label="Monthly Contribution (EUR)"
-          value={scenario.monthlyContributionEur}
-          min={SCENARIO_BOUNDS.monthlyContributionEur.min}
-          max={SCENARIO_BOUNDS.monthlyContributionEur.max}
-          step={100}
-          onChange={(monthlyContributionEur) => onUpdate({ monthlyContributionEur })}
-        />
-
-        <NumberField
-          id="horizon-years"
-          label="Time Horizon (Years)"
-          value={scenario.horizonYears}
-          min={minHorizonYears}
-          max={SCENARIO_BOUNDS.horizonYears.max}
-          step={1}
-          hint={horizonHint}
-          onChange={(horizonYears) => {
-            const nextSchedule = resizeScheduleHorizon(scenario.allocationSchedule, horizonYears);
-            const nextHorizon = nextSchedule[nextSchedule.length - 1]!.endYear;
-            onUpdate({ horizonYears: nextHorizon, allocationSchedule: nextSchedule });
-          }}
-        />
-
-        <SelectField
-          id="rebalance-schedule"
-          label="Rebalancing"
-          value={scenario.rebalanceSchedule}
-          options={REBALANCE_OPTIONS}
-          onChange={(rebalanceSchedule) => onUpdate({ rebalanceSchedule })}
-        />
-
-        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
-          <input
-            id="index-inflation"
-            type="checkbox"
-            checked={scenario.indexContributionsToInflation}
-            onChange={(event) =>
-              onUpdate({ indexContributionsToInflation: event.target.checked })
-            }
-            className="h-4 w-4 rounded border-slate-300 text-blue-600"
-          />
-          <label htmlFor="index-inflation" className="text-sm text-slate-700">
-            Index Contributions to Inflation
-          </label>
-        </div>
-      </div>
-
-      <AllocationScheduleEditor
-        schedule={scenario.allocationSchedule}
-        rebalanceSchedule={scenario.rebalanceSchedule}
-        rebalanceOnPeriodChange={scenario.rebalanceOnPeriodChange}
-        onScheduleChange={(allocationSchedule) =>
-          onUpdate({
-            allocationSchedule,
-            horizonYears: allocationSchedule[allocationSchedule.length - 1]!.endYear,
-          })
-        }
-        onRebalanceOnPeriodChange={(rebalanceOnPeriodChange) =>
-          onUpdate({ rebalanceOnPeriodChange })
-        }
-      />
-    </fieldset>
-  );
-}
-
-function MarketControls({ scenario, onUpdate }: ControlGroupProps) {
-  return (
-    <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Market &amp; Inflation Assumptions
-      </legend>
-      <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <NumberField
-          id="stocks-return"
-          label="Stocks Expected Return (%)"
-          value={scenario.stocksReturnPct}
-          min={SCENARIO_BOUNDS.stocksReturnPct.min}
-          max={SCENARIO_BOUNDS.stocksReturnPct.max}
-          step={0.5}
-          decimals={1}
-          onChange={(stocksReturnPct) => onUpdate({ stocksReturnPct })}
-        />
-
-        <NumberField
-          id="stocks-volatility"
-          label="Stocks Volatility (%)"
-          value={scenario.stocksVolatilityPct}
-          min={SCENARIO_BOUNDS.stocksVolatilityPct.min}
-          max={SCENARIO_BOUNDS.stocksVolatilityPct.max}
-          step={0.5}
-          decimals={1}
-          onChange={(stocksVolatilityPct) => onUpdate({ stocksVolatilityPct })}
-        />
-
-        <NumberField
-          id="asset-correlation"
-          label="Asset Correlation"
-          value={scenario.assetCorrelation}
-          min={SCENARIO_BOUNDS.assetCorrelation.min}
-          max={SCENARIO_BOUNDS.assetCorrelation.max}
-          step={0.05}
-          decimals={2}
-          onChange={(assetCorrelation) => onUpdate({ assetCorrelation })}
-        />
-
-        <NumberField
-          id="bonds-return"
-          label="Bonds Expected Return (%)"
-          value={scenario.bondsReturnPct}
-          min={SCENARIO_BOUNDS.bondsReturnPct.min}
-          max={SCENARIO_BOUNDS.bondsReturnPct.max}
-          step={0.5}
-          decimals={1}
-          onChange={(bondsReturnPct) => onUpdate({ bondsReturnPct })}
-        />
-
-        <NumberField
-          id="bonds-volatility"
-          label="Bonds Volatility (%)"
-          value={scenario.bondsVolatilityPct}
-          min={SCENARIO_BOUNDS.bondsVolatilityPct.min}
-          max={SCENARIO_BOUNDS.bondsVolatilityPct.max}
-          step={0.5}
-          decimals={1}
-          onChange={(bondsVolatilityPct) => onUpdate({ bondsVolatilityPct })}
-        />
-
-        <SelectField
-          id="return-model"
-          label="Return Model"
-          value={scenario.returnModel}
-          options={RETURN_MODEL_OPTIONS}
-          onChange={(returnModel) => onUpdate({ returnModel })}
-        />
-
-        <NumberField
-          id="inflation-rate"
-          label="Inflation Rate (%)"
-          value={scenario.inflationRatePct}
-          min={SCENARIO_BOUNDS.inflationRatePct.min}
-          max={SCENARIO_BOUNDS.inflationRatePct.max}
-          step={0.5}
-          decimals={1}
-          onChange={(inflationRatePct) => onUpdate({ inflationRatePct })}
-        />
-
-        <SelectField
-          id="inflation-model"
-          label="Inflation Model"
-          value={scenario.inflationModel}
-          options={INFLATION_MODEL_OPTIONS}
-          onChange={(inflationModel) => onUpdate({ inflationModel })}
-        />
-
-        <NumberField
-          id="inflation-volatility"
-          label="Inflation Volatility (%)"
-          value={scenario.inflationVolatilityPct}
-          min={SCENARIO_BOUNDS.inflationVolatilityPct.min}
-          max={SCENARIO_BOUNDS.inflationVolatilityPct.max}
-          step={0.5}
-          decimals={1}
-          disabled={scenario.inflationModel === 'constant'}
-          onChange={(inflationVolatilityPct) => onUpdate({ inflationVolatilityPct })}
-        />
-      </div>
-    </fieldset>
-  );
-}
-
-interface TaxScaleControlsProps extends ControlGroupProps {
-  readonly onReset: () => void;
-}
-
-function TaxScaleControls({ scenario, onUpdate, onReset }: TaxScaleControlsProps) {
-  return (
-    <fieldset className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-      <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Italian Tax &amp; Simulation
-      </legend>
-      <div className="mt-2 grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
-        <SelectField
-          id="bonds-tax-regime"
-          label="Bonds Tax Regime"
-          value={scenario.bondsTaxProfile}
-          options={BONDS_TAX_OPTIONS}
-          hint="Stocks UCITS ETF: 26% (no loss offset)"
-          onChange={(bondsTaxProfile) => onUpdate({ bondsTaxProfile })}
-        />
-
-        <NumberField
-          id="simulation-paths"
-          label="Simulation Paths"
-          value={scenario.numPaths}
-          min={SCENARIO_BOUNDS.numPaths.min}
-          max={SCENARIO_BOUNDS.numPaths.max}
-          step={1000}
-          hint="5.000–25.000 Monte Carlo paths"
-          onChange={(numPaths) => onUpdate({ numPaths })}
-        />
-
-        <div className="flex sm:justify-end">
-          <button
-            type="button"
-            onClick={onReset}
-            className="rounded border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Reset Defaults
-          </button>
-        </div>
-      </div>
-    </fieldset>
-  );
-}
-
-interface ScenarioControlsProps {
-  readonly scenario: TracerScenario;
-  readonly onUpdate: (patch: Partial<TracerScenario>) => void;
-  readonly onReset: () => void;
-}
-
-function ScenarioControls({ scenario, onUpdate, onReset }: ScenarioControlsProps) {
-  return (
-    <section className="mb-6 space-y-4">
-      <PortfolioControls scenario={scenario} onUpdate={onUpdate} />
-      <MarketControls scenario={scenario} onUpdate={onUpdate} />
-      <TaxScaleControls scenario={scenario} onUpdate={onUpdate} onReset={onReset} />
-    </section>
-  );
-}
-
-interface SelectFieldProps<T extends string> {
-  readonly id: string;
-  readonly label: string;
-  readonly value: T;
-  readonly options: readonly SelectOption<T>[];
-  readonly hint?: string;
-  readonly onChange: (nextValue: T) => void;
-}
-
-function SelectField<T extends string>({
-  id,
-  label,
-  value,
-  options,
-  hint,
-  onChange,
-}: SelectFieldProps<T>) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value as T)}
-        className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </div>
-  );
-}
 
 
 
@@ -718,6 +347,39 @@ function SimulationResults({ status, result, error }: SimulationResultsProps) {
   );
 }
 
+export interface PageHeaderProps {
+  readonly scenario: TracerScenario;
+  readonly status: SimulationStatus;
+  readonly onReset: () => void;
+}
+
+export function PageHeader({ scenario, status, onReset }: PageHeaderProps) {
+  return (
+    <header className="mb-6 border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          Family Finance Planner
+        </h1>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onReset}
+            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Reset Defaults
+          </button>
+          <span
+            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_STYLES[status]}`}
+          >
+            {STATUS_BADGE_LABELS[status]}
+          </span>
+        </div>
+      </div>
+      <p className="mt-1 text-sm text-slate-600">{formatPlanHeaderSummary(scenario)}</p>
+    </header>
+  );
+}
+
 export function App() {
   const [scenario, setScenario] = useState<TracerScenario>(() =>
     parseScenarioFromSearch(window.location.search),
@@ -735,27 +397,15 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50/70">
       <main className="mx-auto max-w-6xl p-6 font-sans text-slate-900">
-        <header className="mb-6 border-b border-slate-200 pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Family Finance Planner
-            </h1>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_STYLES[status]}`}
-            >
-              {STATUS_BADGE_LABELS[status]}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-slate-600">
-            {formatHeaderSchedulePrefix(scenario.allocationSchedule)}
-            {describeContributionStrategy(scenario)} · {REBALANCE_LABELS[scenario.rebalanceSchedule]} · {RETURN_MODEL_LABELS[scenario.returnModel]} · {describeInflationModel(scenario)} · {BONDS_TAX_SUMMARY[scenario.bondsTaxProfile]} · {formatInteger(scenario.numPaths)} paths
-          </p>
-        </header>
+        <PageHeader
+          scenario={scenario}
+          status={status}
+          onReset={() => setScenario(DEFAULT_TRACER_SCENARIO)}
+        />
 
         <ScenarioControls
           scenario={scenario}
           onUpdate={(patch) => setScenario((prev) => ({ ...prev, ...patch }))}
-          onReset={() => setScenario(DEFAULT_TRACER_SCENARIO)}
         />
 
         <SimulationResults status={status} result={result} error={error} />

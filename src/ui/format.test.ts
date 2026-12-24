@@ -4,7 +4,6 @@ import {
   formatAllocationTooltip,
   formatAxisEur,
   formatEur,
-  formatHeaderSchedulePrefix,
   formatInteger,
   formatPercent,
   formatPortfolioVariance,
@@ -84,8 +83,6 @@ describe('Italian EUR currency and analytics formatting', () => {
     ];
     expect(formatAllocationScheduleSummary(single)).toBe('60/40 (Y1–20)');
     expect(formatAllocationScheduleSummary(multi)).toBe('80/20 (Y1–15) → 30/70 (Y16–20)');
-    expect(formatHeaderSchedulePrefix(single)).toBe('');
-    expect(formatHeaderSchedulePrefix(multi)).toBe('80/20 (Y1–15) → 30/70 (Y16–20) · ');
 
     expect(formatAllocationTooltip(62.5, 'Stocks')).toEqual(['62,5%', 'Stocks']);
     expect(formatAllocationTooltip(40, 0)).toEqual(['40%', '0']);
